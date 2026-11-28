@@ -8,7 +8,7 @@ import * as schema from "./schema.js";
 
 export * from "./schema.js";
 export { schema };
-export { and, asc, desc, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+export { and, asc, desc, eq, gte, inArray, isNull, like, lte, sql } from "drizzle-orm";
 
 export type Db = BetterSQLite3Database<typeof schema>;
 
@@ -23,6 +23,8 @@ export function openDb(path = process.env.DATABASE_PATH ?? "data/flow.db"): Db {
   const sqlite = new Database(file);
   sqlite.pragma("journal_mode = WAL");
   sqlite.pragma("foreign_keys = ON");
+  // the app and the Mac's background jobs share this file; wait for a lock instead of failing
+  sqlite.pragma("busy_timeout = 10000");
   const db = drizzle(sqlite, { schema });
   migrate(db, { migrationsFolder: MIGRATIONS });
   return db;

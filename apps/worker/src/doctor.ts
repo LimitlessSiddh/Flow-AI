@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { localDate } from "@flow/core";
 import { EspnSource, fetchJson, NhlSource, OddsApi } from "@flow/data";
-import type { Config } from "@flow/engine";
+import { openDb } from "@flow/db";
+import { lastRun, type Config } from "@flow/engine";
+import { status } from "./schedule.js";
 
 /** Checks each free source from this computer and prints what works. */
 export async function doctor(cfg: Config) {
@@ -70,5 +72,29 @@ export async function doctor(cfg: Config) {
     const r = spawnSync(bin, ["--version"], { encoding: "utf8" });
     if (r.status === 0) ok(`${bin} CLI: ${r.stdout.trim()}`);
     else bad(`${bin} CLI not found. Install it and sign in, or set RESEARCH_PROVIDER=off`);
+  }
+
+  console.log("\nBackground jobs");
+  if (process.platform === "darwin") {
+    for (const j of status()) {
+      if (!j.installed) bad(`${j.label}: not installed. Run pnpm schedule install`);
+      else if (j.staleNode) bad(`${j.label}: points at an old Node version. Run pnpm schedule install`);
+      else if (!j.loaded) bad(`${j.label}: installed but not loaded. Run pnpm schedule install`);
+      else ok(`${j.label}: on`);
+    }
+  } else {
+    console.log("  skip  the scheduler only runs on the Mac");
+  }
+  const db = openDb(cfg.databasePath);
+  for (const job of ["grade", "close"] as const) {
+    const r = lastRun(db, job);
+    const label = job === "grade" ? "Last grading run" : "Last closing-price run";
+    if (!r) console.log(`  -     ${label}: none yet`);
+    else {
+      const when = new Date(r.startedAt).toLocaleString("en-CA", { timeZone: cfg.timezone, hour12: false });
+      const line = `${label}: ${when}, ${r.status}${r.error ? ` (${r.error})` : ""}`;
+      if (r.status === "failed") bad(line);
+      else ok(line);
+    }
   }
 }

@@ -12,7 +12,9 @@
     "typecheck": "tsc -p tsconfig.json",
     "close": "tsx src/cli.ts close",
     "record": "tsx src/cli.ts record",
-    "picks": "tsx src/cli.ts picks"
+    "picks": "tsx src/cli.ts picks",
+    "grade": "tsx src/cli.ts grade",
+    "schedule": "tsx src/cli.ts schedule"
   },
   "dependencies": {
     "@flow/core": "workspace:*",

@@ -1,9 +1,11 @@
 import { addDays, isIsoDate, LEAGUES, localDate, type League } from "@flow/core";
 import { openDb, scans, eq } from "@flow/db";
 import {
-  captureCloses,
+  closeSoonGames,
   defaultDeps,
+  describeGradeRun,
   getRecord,
+  gradeOpenPlays,
   importPicks,
   loadConfig,
   MANUAL_BOOK,
@@ -14,6 +16,7 @@ import {
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { doctor } from "./doctor.js";
+import { install, jobSpecs, defaultPaths, notify, remove, status, trimLog } from "./schedule.js";
 
 const HELP = `Flow worker
 
@@ -21,8 +24,12 @@ const HELP = `Flow worker
       Build the board for a date (default: today).
   pnpm settle [YYYY-MM-DD]
       Grade a date's plays, Flow's history and your picks once games are final (default: yesterday).
+  pnpm grade
+      Grade every play and pick still open from the last 7 days. Your Mac runs this at 2, 5 and 8 AM.
   pnpm close
-      Save closing prices for games starting in the next 40 minutes. The app does this every 10 minutes.
+      Save closing prices for games starting in the next 40 minutes. Runs every 10 minutes in the background.
+  pnpm schedule [install|remove|status]
+      Set up (or remove) the background jobs on this Mac, so grading and closing prices run with Flow closed.
   pnpm record [YYYY-MM-DD]
       Print your record and Flow's record up to a date (default: today).
   pnpm picks import <file.json>
@@ -47,7 +54,8 @@ async function main() {
       : undefined;
 
   if (cmd === "doctor") return doctor(cfg);
-  if (!["scan", "settle", "close", "record", "picks"].includes(cmd ?? "")) {
+  if (cmd === "schedule") return schedule(rest[0]);
+  if (!["scan", "settle", "grade", "close", "record", "picks"].includes(cmd ?? "")) {
     console.log(HELP);
     return;
   }
@@ -57,9 +65,41 @@ async function main() {
   const o = { bookOrder: [MANUAL_BOOK, ...cfg.bookmakers], preferredBook: cfg.preferredBook };
   migrateTrackedPlays(db, o);
 
+  const scheduled = flag("--scheduled");
+  const stamp = () => new Date().toLocaleString("en-CA", { timeZone: cfg.timezone, hour12: false });
+  if (scheduled) for (const j of jobSpecs(defaultPaths())) trimLog(j.log);
+
+  if (cmd === "grade") {
+    const r = await gradeOpenPlays(db, cfg, deps, scheduled ? "schedule" : "manual");
+    if (r.status === "skipped") {
+      console.log(`${stamp()}  Grading is already running; skipped.`);
+      return;
+    }
+    if (!r.summary) {
+      console.error(`${stamp()}  Grading failed: ${r.error}`);
+      process.exitCode = 1;
+      return;
+    }
+    for (const d of r.summary.dates)
+      console.log(
+        `${stamp()}  ${d.date}: ${d.error ? `failed (${d.error})` : `${d.history} Flow plays, ${d.picks} picks, ${d.plays} board plays`}`,
+      );
+    const line = describeGradeRun(r.summary);
+    console.log(`${stamp()}  ${line}`);
+    if (scheduled && r.summary.graded.history + r.summary.graded.picks > 0) notify("Flow", line);
+    if (r.status === "partial") process.exitCode = 1;
+    return;
+  }
+
   if (cmd === "close") {
-    const r = await captureCloses(db, deps, cfg);
-    console.log(`Saved ${r.updated} closing prices for ${r.games} games starting soon.`);
+    const r = await closeSoonGames(db, cfg, deps, scheduled ? "schedule" : "manual");
+    // the scheduler runs this every 10 minutes; only log runs that did something
+    if (!scheduled || r.games)
+      console.log(
+        r.skipped
+          ? `${stamp()}  Closing prices are already being saved; skipped.`
+          : `${stamp()}  Saved ${r.updated} closing prices for ${r.games} games starting soon.`,
+      );
     return;
   }
 
@@ -125,6 +165,28 @@ async function main() {
   const d = date ?? addDays(today, -1);
   const n = await settleDate(db, deps.sources, d);
   console.log(`Graded ${d}: ${n.picks} of your picks, ${n.history} Flow plays, ${n.plays} on the board.`);
+}
+
+function schedule(action = "status") {
+  if (action === "install") {
+    for (const l of install()) console.log(`  ok  ${l}`);
+    console.log("Grading runs at 2, 5 and 8 AM (and when you log in). Closing prices every 10 minutes.");
+    return;
+  }
+  if (action === "remove") {
+    for (const l of remove()) console.log(`  ok  ${l}`);
+    return;
+  }
+  for (const s of status()) {
+    const state = !s.installed
+      ? "not installed (pnpm schedule install)"
+      : s.staleNode
+        ? "points at an old Node version (run pnpm schedule install again)"
+        : s.loaded
+          ? `on${s.lastExit ? `, last exit ${s.lastExit}` : ""}`
+          : "installed but not loaded (run pnpm schedule install again)";
+    console.log(`  ${s.label}: ${state}`);
+  }
 }
 
 main().catch((e) => {
