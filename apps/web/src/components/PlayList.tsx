@@ -1,29 +1,9 @@
 import type { Board, BoardGame, OddsFormat, PlaySummary } from "@flow/core";
 import { Star } from "lucide-react";
 import { fmtNum, fmtOdds, fmtTime, fmtValue, marketShort } from "../lib/format";
-import type { FilterState } from "./Filters";
+import type { FilterState } from "../lib/filters";
 import { FormTape, rowNote } from "./FormTape";
 import { TeamLogo, TeamPair } from "./TeamLogo";
-
-export function filterPlays(board: Board, f: FilterState, past: boolean): PlaySummary[] {
-  const start = new Map(board.games.map((g) => [g.id, g.startTime]));
-  const league = new Map(board.games.map((g) => [g.id, g.league]));
-  let r = board.plays.filter((p) => past || !p.dismissed);
-  if (f.league !== "All") r = r.filter((p) => (league.get(p.gameId) ?? p.league) === f.league);
-  if (f.game !== "all") r = r.filter((p) => p.gameId === f.game);
-  if (f.market !== "all") r = r.filter((p) => p.kind === f.market);
-  if (f.lines !== "all") r = r.filter((p) => p.lineSource === f.lines);
-  r = r.filter((p) => (p.signal ?? 0) >= f.minSig);
-  if (!f.watch) r = r.filter((p) => !p.watch.length);
-  if (f.savedOnly) r = r.filter((p) => p.saved);
-  const sig = (p: PlaySummary) => p.signal ?? -1;
-  if (f.sort === "signal") r.sort((a, b) => sig(b) - sig(a));
-  if (f.sort === "value") r.sort((a, b) => (b.value ?? -99) - (a.value ?? -99));
-  if (f.sort === "time")
-    r.sort((a, b) => (start.get(a.gameId) ?? "").localeCompare(start.get(b.gameId) ?? "") || sig(b) - sig(a));
-  // plays with solid evidence rank above Watch plays within the chosen sort
-  return r.sort((a, b) => Number(a.watch.length > 0) - Number(b.watch.length > 0));
-}
 
 export function resultText(p: PlaySummary): string {
   const r = p.result!;

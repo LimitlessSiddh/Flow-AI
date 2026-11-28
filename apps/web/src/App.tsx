@@ -5,14 +5,15 @@ import { api } from "./api/client";
 import { AddPlayDialog } from "./components/AddPlayDialog";
 import { HelpPanel, PastBar, ScanBar } from "./components/Bars";
 import { PlayDetailPanel } from "./components/detail/PlayDetailPanel";
-import { DEFAULT_FILTERS, Filters, type FilterState } from "./components/Filters";
+import { Filters } from "./components/Filters";
 import { GameRail } from "./components/GameRail";
 import { Header, type View } from "./components/Header";
 import { RecordPage } from "./components/record/RecordPage";
 import { StarredPage } from "./components/starred/StarredPage";
-import { filterPlays, PlayList } from "./components/PlayList";
+import { PlayList } from "./components/PlayList";
 import { Toast, type ToastMsg } from "./components/Toast";
 import { useBoard, useInvalidate, useMeta, usePlayState } from "./hooks/queries";
+import { activeFilters, DEFAULT_FILTERS, filterPlays, pickGame, type FilterState } from "./lib/filters";
 import { load, save } from "./lib/store";
 
 type Theme = "dark" | "light";
@@ -206,6 +207,16 @@ export function App() {
     setFilters({ game: "all" });
   };
 
+  const narrowing = activeFilters(f);
+  const resetNarrowing = () =>
+    setFilters({
+      market: DEFAULT_FILTERS.market,
+      lines: DEFAULT_FILTERS.lines,
+      minSig: DEFAULT_FILTERS.minSig,
+      watch: DEFAULT_FILTERS.watch,
+      savedOnly: DEFAULT_FILTERS.savedOnly,
+    });
+
   const err = metaErr ?? boardErr;
   const noScanYet = board && !board.scan && !board.plays.length && !past;
   const emptyHint = noScanYet ? (
@@ -217,9 +228,17 @@ export function App() {
     <>
       <b>No plays saved for this day.</b>Flow only keeps days it scanned.
     </>
+  ) : narrowing.length ? (
+    <>
+      <b>Nothing matches these filters.</b>
+      On now: {narrowing.join(", ")}.{" "}
+      <button type="button" className="linkbtn" onClick={resetNarrowing}>
+        Reset filters
+      </button>
+    </>
   ) : (
     <>
-      <b>Nothing matches these filters.</b>Try a lower signal level, or turn Watch back on.
+      <b>No plays for this pick.</b>Try another game or sport.
     </>
   );
 
@@ -285,7 +304,7 @@ export function App() {
               game={f.game}
               past={past}
               tz={tz}
-              onGame={(g) => setFilters(g === "all" ? { game: g } : { game: g, league: "All" })}
+              onGame={(g) => setFilters(pickGame(g))}
             />
           )}
           <main className={`wrap main ${sel ? "open" : ""}`}>
