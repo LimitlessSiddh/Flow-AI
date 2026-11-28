@@ -114,7 +114,14 @@ export const sources = sqliteTable("sources", {
 
 export const userState = sqliteTable("user_state", {
   playId: text("play_id").primaryKey(),
+  /** Starred. Kept as `saved` so earlier saves carry over as stars. */
   saved: integer("saved", { mode: "boolean" }).notNull().default(false),
+  /** Where a starred play sits on the Starred page: review | list | cut. Null when not starred. */
+  stage: text("stage"),
+  /** Optional tag for a scratched play: why you cut it. */
+  cutReason: text("cut_reason"),
+  /** When the play last changed stage. Orders the final list. */
+  stagedAt: text("staged_at"),
   dismissed: integer("dismissed", { mode: "boolean" }).notNull().default(false),
   /** Legacy: "Track result" before picks existed. Converted to rows in `picks` on startup. */
   tracked: integer("tracked", { mode: "boolean" }).notNull().default(false),

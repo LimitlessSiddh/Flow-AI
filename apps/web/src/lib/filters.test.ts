@@ -121,7 +121,7 @@ describe("activeFilters", () => {
   it("names every filter that hides plays", () => {
     expect(
       activeFilters(f({ market: "prop", lines: "book", minSig: 65, watch: false, savedOnly: true })),
-    ).toEqual(["Player props", "Real prices", "Warm and Hot", "Watch off", "Saved only"]);
+    ).toEqual(["Player props", "Real prices", "Warm and Hot", "Watch off", "Starred only"]);
     expect(activeFilters(f({ minSig: 80 }))).toEqual(["Hot only"]);
   });
 });

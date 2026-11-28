@@ -1,4 +1,5 @@
 import type { Board, BoardGame, OddsFormat, PlaySummary } from "@flow/core";
+import { Star } from "lucide-react";
 import { fmtNum, fmtOdds, fmtTime, fmtValue, marketShort } from "../lib/format";
 import type { FilterState } from "../lib/filters";
 import { FormTape, rowNote } from "./FormTape";
@@ -22,6 +23,8 @@ function Row({
   fmt,
   tz,
   onSelect,
+  onStar,
+  onHover,
 }: {
   p: PlaySummary;
   game: BoardGame | undefined;
@@ -30,6 +33,8 @@ function Row({
   fmt: OddsFormat;
   tz: string;
   onSelect: () => void;
+  onStar: () => void;
+  onHover: (id: string | null) => void;
 }) {
   const team = game && p.team ? (p.team === game.home.code ? game.home : game.away) : undefined;
   const opp = game
@@ -61,64 +66,87 @@ function Row({
           <span className="flag watch">Watch</span>
         </>
       )}
-      {p.saved && (
+      {p.star?.stage === "list" && (
         <>
           {" · "}
-          <span className="flag saved">Saved</span>
+          <span className="flag on">On final list</span>
+        </>
+      )}
+      {p.star?.stage === "cut" && (
+        <>
+          {" · "}
+          <span className="flag cut">Scratched</span>
         </>
       )}
     </>
   );
   const t = p.tier?.toLowerCase() ?? "mild";
   return (
-    <button className="row" aria-current={selected} onClick={onSelect}>
-      <span className="who">
-        {team ? (
-          <TeamLogo team={team} size={34} />
-        ) : (
-          <TeamPair away={game?.away} home={game?.home} size={24} />
-        )}
-        <span className="wt">
-          <div className="n">{who}</div>
-          <div className="m">
-            {marketShort(p)}
-            {price}
-          </div>
-          <div className="g">
-            {opp} · {time}
-            {flags}
-          </div>
-        </span>
-      </span>
-      <span className="c-pick">
-        {marketShort(p)}
-        {price}
-        {p.price && !p.isPreferredBook && <span className="bk"> · {p.price.bookTitle}</span>}
-      </span>
-      <span className="c-game">
-        {opp} · {time}
-        {flags}
-      </span>
-      <span className="tapebox">
-        {past && p.result ? (
-          <span className={`res ${p.result.push ? "" : p.result.won ? "won" : "lost"}`}>
-            <b>{p.result.push ? "Void" : p.result.won ? "Won" : "Lost"}</b>
-            <small>{resultText(p)}</small>
+    <div
+      className={`prow ${p.saved ? "is-star" : ""}`}
+      aria-current={selected}
+      data-play={p.id}
+      onMouseEnter={() => onHover(p.id)}
+      onMouseLeave={() => onHover(null)}
+    >
+      <button
+        className="star"
+        aria-pressed={p.saved}
+        aria-label={`${p.saved ? "Unstar" : "Star"} ${p.subject}`}
+        title={p.saved ? "Unstar (S)" : "Star (S)"}
+        onClick={onStar}
+      >
+        <Star className="ico" />
+      </button>
+      <button className="row" aria-current={selected} onClick={onSelect}>
+        <span className="who">
+          {team ? (
+            <TeamLogo team={team} size={34} />
+          ) : (
+            <TeamPair away={game?.away} home={game?.home} size={21} />
+          )}
+          <span className="wt">
+            <div className="n">{who}</div>
+            <div className="m">
+              {marketShort(p)}
+              {price}
+            </div>
+            <div className="g">
+              {opp} · {time}
+              {flags}
+            </div>
           </span>
-        ) : (
-          <>
-            <FormTape p={p} />
-            {rowNote(p)}
-          </>
-        )}
-      </span>
-      <span className={`sig ${t}`} title={p.tier ?? ""}>
-        {p.signal ?? "—"}
-      </span>
-      <span className={`val ${p.value == null ? "na" : p.value >= 0 ? "pos" : "neg"}`}>
-        {fmtValue(p.value)}
-      </span>
-    </button>
+        </span>
+        <span className="c-pick">
+          {marketShort(p)}
+          {price}
+          {p.price && !p.isPreferredBook && <span className="bk"> · {p.price.bookTitle}</span>}
+        </span>
+        <span className="c-game">
+          {opp} · {time}
+          {flags}
+        </span>
+        <span className="tapebox">
+          {past && p.result ? (
+            <span className={`res ${p.result.push ? "" : p.result.won ? "won" : "lost"}`}>
+              <b>{p.result.push ? "Void" : p.result.won ? "Won" : "Lost"}</b>
+              <small>{resultText(p)}</small>
+            </span>
+          ) : (
+            <>
+              <FormTape p={p} />
+              {rowNote(p)}
+            </>
+          )}
+        </span>
+        <span className={`sig ${t}`} title={p.tier ?? ""}>
+          {p.signal ?? "—"}
+        </span>
+        <span className={`val ${p.value == null ? "na" : p.value >= 0 ? "pos" : "neg"}`}>
+          {fmtValue(p.value)}
+        </span>
+      </button>
+    </div>
   );
 }
 
@@ -131,6 +159,8 @@ export function PlayList({
   fmt,
   tz,
   onSelect,
+  onStar,
+  onHover,
   emptyHint,
 }: {
   board: Board;
@@ -141,6 +171,8 @@ export function PlayList({
   fmt: OddsFormat;
   tz: string;
   onSelect: (id: string) => void;
+  onStar: (p: PlaySummary) => void;
+  onHover: (id: string | null) => void;
   emptyHint: React.ReactNode;
 }) {
   const g = f.game !== "all" ? board.games.find((x) => x.id === f.game) : undefined;
@@ -170,6 +202,8 @@ export function PlayList({
               fmt={fmt}
               tz={tz}
               onSelect={() => onSelect(p.id)}
+              onStar={() => onStar(p)}
+              onHover={onHover}
             />
           ))
         ) : (

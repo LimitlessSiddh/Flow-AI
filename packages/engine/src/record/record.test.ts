@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { openDb, picks as picksT, playHistory, userState, eq, type GameRow } from "@flow/db";
 import type { Game, LeagueSource, Player, PlayerGame, Quote, TeamGameResult, TeamRef } from "@flow/data";
 import { loadConfig } from "../config.js";
-import { getBoard, setManualPrice } from "../board.js";
+import { getBoard, setManualPrice, setPlayState } from "../board.js";
 import { runScan, type ScanDeps } from "../scan.js";
 import { settleDate } from "../settle.js";
 import { captureCloses } from "./close.js";
@@ -11,6 +11,7 @@ import {
   deletePick,
   findTeam,
   importPicks,
+  logFinalList,
   logPick,
   migrateTrackedPlays,
   pickFromPlay,
@@ -301,5 +302,47 @@ describe("My Record", () => {
     ]);
     expect(r.errors).toHaveLength(2);
     expect(r.errors[0]).toContain("Knicks");
+  });
+});
+
+describe("Starred", () => {
+  it("stars plays, moves them through review, list and scratched, and logs the final list", async () => {
+    const h = harness();
+    await runScan(h.db, cfg, DATE, h.deps, { research: false });
+    const [a, b] = getBoard(h.db, DATE, o).plays;
+    const star = (id: string) => getBoard(h.db, DATE, o).plays.find((p) => p.id === id)!;
+
+    setPlayState(h.db, a!.id, { saved: true }, new Date("2026-11-27T17:01:00Z"));
+    expect(star(a!.id)).toMatchObject({ saved: true, star: { stage: "review", reason: null } });
+    expect(star(b!.id).star).toBeNull();
+
+    // scratch a with a reason; a reason doesn't stick outside scratched, and restoring clears it
+    setPlayState(h.db, a!.id, { stage: "cut", cutReason: "Too risky" });
+    expect(star(a!.id)).toMatchObject({ saved: true, star: { stage: "cut", reason: "Too risky" } });
+    setPlayState(h.db, a!.id, { stage: "review" });
+    expect(star(a!.id).star).toMatchObject({ stage: "review", reason: null });
+    setPlayState(h.db, a!.id, { cutReason: "Gut call" });
+    expect(star(a!.id).star?.reason).toBeNull();
+
+    // b goes straight to the list (which stars it), then a joins; only the list is logged, in that order
+    setPlayState(h.db, b!.id, { stage: "list" }, new Date("2026-11-27T17:02:00Z"));
+    setPlayState(h.db, a!.id, { stage: "list" }, new Date("2026-11-27T17:03:00Z"));
+    const first = logFinalList(h.db, DATE, o, h.clock.now);
+    expect(first.logged).toBe(2);
+    expect(
+      h.db
+        .select()
+        .from(picksT)
+        .all()
+        .map((p) => p.playId),
+    ).toEqual([b!.id, a!.id]);
+    // logging twice doesn't duplicate
+    expect(logFinalList(h.db, DATE, o, h.clock.now).picks).toEqual(first.picks);
+    expect(h.db.select().from(picksT).all()).toHaveLength(2);
+
+    // unstarring clears the stage
+    setPlayState(h.db, a!.id, { saved: false });
+    expect(star(a!.id)).toMatchObject({ saved: false, star: null });
+    expect(h.db.select().from(userState).where(eq(userState.playId, a!.id)).get()?.stage).toBeNull();
   });
 });

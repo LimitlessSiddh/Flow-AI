@@ -75,6 +75,6 @@ export function activeFilters(f: FilterState): string[] {
   if (f.minSig >= 80) on.push("Hot only");
   else if (f.minSig > 0) on.push("Warm and Hot");
   if (!f.watch) on.push("Watch off");
-  if (f.savedOnly) on.push("Saved only");
+  if (f.savedOnly) on.push("Starred only");
   return on;
 }

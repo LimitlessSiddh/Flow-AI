@@ -1,0 +1,852 @@
+import { CUT_REASONS, type Board, type BoardGame, type OddsFormat, type PlaySummary } from "@flow/core";
+import {
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  Columns2,
+  Copy,
+  Link2,
+  ListPlus,
+  Minus,
+  Plus,
+  RotateCcw,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { api } from "../../api/client";
+import { useLogFinalList, usePlayState } from "../../hooks/queries";
+import { fmtDay, fmtOdds, fmtTime, fmtValue, hit, marketShort, pct0 } from "../../lib/format";
+import { load, save } from "../../lib/store";
+import { FormTape } from "../FormTape";
+import { TeamLogo, TeamPair } from "../TeamLogo";
+
+type Toast = (text: string, undo?: () => void) => void;
+type SortKey = "who" | "kind" | "odds" | "chance" | "value" | "signal" | "tape";
+
+const KIND: Record<string, string> = {
+  prop: "Player prop",
+  moneyline: "Moneyline",
+  spread: "Spread",
+  total: "Game total",
+};
+
+/** Bigger is better in every numeric column, so "best" is always the max. Odds compare by payout. */
+const payout = (p: PlaySummary) =>
+  p.price ? (p.price.odds > 0 ? p.price.odds : -10000 / p.price.odds) : null;
+const hits10 = (p: PlaySummary) => p.log.filter((g) => g.value != null && hit(p, g.value)).length;
+const SORT: Record<Exclude<SortKey, "who" | "kind">, (p: PlaySummary) => number | null> = {
+  odds: payout,
+  chance: (p) => p.estimate,
+  value: (p) => p.value,
+  signal: (p) => p.signal,
+  tape: hits10,
+};
+const BEST: (keyof typeof SORT)[] = ["odds", "chance", "value", "signal"];
+
+const byStaged = (a: PlaySummary, b: PlaySummary) => (a.star?.at ?? "").localeCompare(b.star?.at ?? "");
+
+function PlayLogo({ p, game, size }: { p: PlaySummary; game: BoardGame | undefined; size: number }) {
+  const team = game && p.team ? (p.team === game.home.code ? game.home : game.away) : undefined;
+  if (team) return <TeamLogo team={team} size={size} />;
+  return (
+    <span className="pair fixed" style={{ width: size }}>
+      <TeamPair away={game?.away} home={game?.home} size={Math.round(size * 0.62)} />
+    </span>
+  );
+}
+
+function gameLine(p: PlaySummary, g: BoardGame | undefined, tz: string) {
+  if (!g) return p.league;
+  const t = fmtTime(g.startTime, tz);
+  if (!p.team) return t;
+  return `${p.team === g.home.code ? `vs ${g.away.code}` : `at ${g.home.code}`} · ${t}`;
+}
+
+const who = (p: PlaySummary, g: BoardGame | undefined) =>
+  p.kind === "total" && g ? `${g.away.code} @ ${g.home.code}` : p.subject;
+
+export function StarredPage({
+  board,
+  date,
+  past,
+  fmt,
+  tz,
+  goal: savedGoal,
+  toast,
+  onBoard,
+  onRecord,
+}: {
+  board: Board;
+  date: string;
+  past: boolean;
+  fmt: OddsFormat;
+  tz: string;
+  goal: number;
+  toast: Toast;
+  onBoard: () => void;
+  onRecord: () => void;
+}) {
+  const games = useMemo(() => new Map(board.games.map((g) => [g.id, g])), [board.games]);
+  const starred = board.plays.filter((p) => p.star);
+  const review = starred.filter((p) => p.star!.stage === "review");
+  const list = starred.filter((p) => p.star!.stage === "list").sort(byStaged);
+  const cut = starred.filter((p) => p.star!.stage === "cut").sort((a, b) => byStaged(b, a));
+
+  const state = usePlayState();
+  const logM = useLogFinalList();
+  const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>(() =>
+    load("flow-starred-sort", { k: "signal" as SortKey, dir: -1 as const }),
+  );
+  const [picked, setPicked] = useState<string[]>([]);
+  const [h2h, setH2h] = useState(false);
+  const [cutsOpen, setCutsOpen] = useState(() => load("flow-starred-cuts", true));
+  const [goal, setGoalState] = useState(savedGoal);
+  const [confirming, setConfirming] = useState(false);
+
+  const setGoal = (g: number) => {
+    const n = Math.max(1, Math.min(30, g));
+    setGoalState(n);
+    api.saveSettings({ listGoal: n }).catch(() => {});
+  };
+  const sortBy = (k: SortKey) => {
+    const next =
+      sort.k === k
+        ? { k, dir: (sort.dir * -1) as 1 | -1 }
+        : { k, dir: (k === "who" || k === "kind" ? 1 : -1) as 1 | -1 };
+    setSort(next);
+    save("flow-starred-sort", next);
+  };
+  const move = (p: PlaySummary, stage: "review" | "list" | "cut", text: string) => {
+    const prev = p.star!;
+    state.mutate({ id: p.id, patch: { stage } });
+    setPicked((x) => x.filter((id) => id !== p.id));
+    setConfirming(false);
+    toast(text, () => state.mutate({ id: p.id, patch: { stage: prev.stage, cutReason: prev.reason } }));
+  };
+  const keep = (p: PlaySummary) => move(p, "list", `${p.subject} is on your final list.`);
+  const scratch = (p: PlaySummary) => move(p, "cut", `Scratched ${p.subject}.`);
+
+  const rows = [...review].sort((a, b) => {
+    if (sort.k === "who") return a.subject.localeCompare(b.subject) * sort.dir;
+    if (sort.k === "kind") return (KIND[a.kind] ?? a.kind).localeCompare(KIND[b.kind] ?? b.kind) * sort.dir;
+    const f = SORT[sort.k];
+    return ((f(a) ?? -Infinity) - (f(b) ?? -Infinity)) * sort.dir || (b.signal ?? 0) - (a.signal ?? 0);
+  });
+  const best: Partial<Record<keyof typeof SORT, number>> = {};
+  if (review.length > 1)
+    for (const k of BEST) {
+      const vals = review.map(SORT[k]).filter((v): v is number => v != null);
+      if (vals.length) best[k] = Math.max(...vals);
+    }
+  const isBest = (k: keyof typeof SORT, p: PlaySummary) => best[k] != null && SORT[k](p) === best[k];
+  const mateNo = (p: PlaySummary) => list.findIndex((x) => x.gameId === p.gameId) + 1;
+
+  const pickedRows = picked.map((id) => review.find((p) => p.id === id)).filter((p): p is PlaySummary => !!p);
+  const togglePick = (id: string) =>
+    setPicked((x) => {
+      const next = x.includes(id) ? x.filter((y) => y !== id) : x.length >= 3 ? x : [...x, id];
+      if (next.length < 2) setH2h(false);
+      return next;
+    });
+
+  const head = (k: SortKey, label: string, left = false) => {
+    const on = sort.k === k;
+    return (
+      <th
+        className={left ? "l" : undefined}
+        aria-sort={on ? (sort.dir < 0 ? "descending" : "ascending") : undefined}
+      >
+        <button onClick={() => sortBy(k)}>
+          {label}
+          {on && (
+            <ChevronDown
+              className="ico sort"
+              style={{ transform: sort.dir < 0 ? undefined : "rotate(180deg)" }}
+            />
+          )}
+        </button>
+      </th>
+    );
+  };
+  const mark = (on: boolean, text: React.ReactNode) => (on ? <span className="best">{text}</span> : text);
+
+  return (
+    <div className="wrap starred">
+      <div className="st-head">
+        <div>
+          <h1>Starred</h1>
+          <p>
+            {past ? `${fmtDay(date)}. ` : ""}Line up the plays you liked, scratch the risky ones, keep your
+            final list.
+          </p>
+        </div>
+        <dl className="funnel">
+          <div>
+            <dd>{starred.length}</dd>
+            <dt>Starred</dt>
+          </div>
+          <div>
+            <dd>{review.length}</dd>
+            <dt>To review</dt>
+          </div>
+          <div>
+            <dd>{cut.length}</dd>
+            <dt>Scratched</dt>
+          </div>
+          <div className="on">
+            <dd>{list.length}</dd>
+            <dt>Final list</dt>
+          </div>
+        </dl>
+      </div>
+
+      <div className="st-grid">
+        <section className="st-main" aria-label="Compare starred plays">
+          {h2h && pickedRows.length >= 2 && (
+            <SideBySide
+              plays={pickedRows}
+              games={games}
+              fmt={fmt}
+              tz={tz}
+              list={list}
+              onClose={() => {
+                setH2h(false);
+                setPicked([]);
+              }}
+              onKeep={keep}
+              onScratch={scratch}
+            />
+          )}
+          <div className="st-bar">
+            <h2>To review</h2>
+            <span className="muted">
+              {review.length > 0 &&
+                `${review.length} ${review.length === 1 ? "play" : "plays"} · underline = best in column${list.length ? " · #n = same game as list play n" : ""}`}
+            </span>
+            <span className="sp" />
+            <button className="btn" disabled={picked.length < 2} onClick={() => setH2h(true)}>
+              <Columns2 className="ico" />
+              {picked.length >= 2
+                ? `Compare ${picked.length} side by side`
+                : picked.length === 1
+                  ? "Pick 1 more to compare"
+                  : "Tick 2 or 3 to compare"}
+            </button>
+          </div>
+          <div className="tbl-wrap">
+            <table className="cmp">
+              <colgroup>
+                <col style={{ width: 32 }} />
+                <col />
+                <col style={{ width: 88 }} />
+                <col style={{ width: 72 }} />
+                <col style={{ width: 88 }} />
+                <col style={{ width: 72 }} />
+                <col style={{ width: 64 }} />
+                <col style={{ width: 88 }} />
+                <col style={{ width: 192 }} />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th className="l pick">
+                    <span className="sr-only">Pick to compare</span>
+                  </th>
+                  {head("who", "Play", true)}
+                  {head("kind", "Bet type", true)}
+                  {head("odds", "Odds")}
+                  {head("chance", "Flow chance")}
+                  {head("value", "Value")}
+                  {head("signal", "Signal")}
+                  {head("tape", "Last 10")}
+                  <th>
+                    <span className="sr-only">Actions</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.length ? (
+                  rows.map((p) => {
+                    const g = games.get(p.gameId);
+                    const on = picked.includes(p.id);
+                    const mate = mateNo(p);
+                    return (
+                      <tr key={p.id} className={on ? "picked" : undefined}>
+                        <td className="l pick">
+                          <input
+                            type="checkbox"
+                            aria-label={`Pick ${p.subject} to compare`}
+                            checked={on}
+                            disabled={!on && picked.length >= 3}
+                            onChange={() => togglePick(p.id)}
+                          />
+                        </td>
+                        <td className="l">
+                          <span className="who">
+                            <PlayLogo p={p} game={g} size={32} />
+                            <span className="wt">
+                              <span className="nrow">
+                                <span className="n">{who(p, g)}</span>
+                                {p.watch.length > 0 && <span className="chip watch">Watch</span>}
+                                {mate > 0 && (
+                                  <span
+                                    className="chip same"
+                                    title={`Same game as #${mate} on your final list`}
+                                  >
+                                    <Link2 className="ico" />#{mate}
+                                  </span>
+                                )}
+                              </span>
+                              <span className="m">{marketShort(p)}</span>
+                              <span className="g">{gameLine(p, g, tz)}</span>
+                            </span>
+                          </span>
+                        </td>
+                        <td className="l type">{KIND[p.kind] ?? p.kind}</td>
+                        <td className="num">
+                          {p.price ? (
+                            mark(isBest("odds", p), fmtOdds(p.price.odds, fmt))
+                          ) : (
+                            <span className="est">est.</span>
+                          )}
+                          <span className="sub">
+                            {p.price ? `book ${pct0(p.price.implied)}` : "no price"}
+                          </span>
+                        </td>
+                        <td className="num">{mark(isBest("chance", p), pct0(p.estimate))}</td>
+                        <td className={`num ${p.value == null ? "" : p.value >= 0 ? "pos" : "neg"}`}>
+                          {mark(isBest("value", p), fmtValue(p.value))}
+                        </td>
+                        <td>
+                          <span className={`sig ${p.tier?.toLowerCase() ?? "mild"}`}>
+                            {mark(isBest("signal", p), p.signal ?? "—")}
+                          </span>
+                        </td>
+                        <td className="tape-cell">
+                          <FormTape p={p} />
+                        </td>
+                        <td className="acts-cell">
+                          <span className="acts">
+                            <button className="btn keep" onClick={() => keep(p)}>
+                              <ListPlus className="ico" />
+                              Keep
+                            </button>
+                            <button className="btn cut" onClick={() => scratch(p)}>
+                              <X className="ico" />
+                              Scratch
+                            </button>
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td colSpan={9} className="st-empty">
+                      {starred.length ? (
+                        <>
+                          <b>All reviewed.</b>Every starred play is on your final list or scratched.
+                        </>
+                      ) : (
+                        <>
+                          <b>Nothing starred yet.</b>Tap the star on any play on the{" "}
+                          <button className="lnk" onClick={onBoard}>
+                            Board
+                          </button>
+                          , or hover over it and press S.
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <section className="cuts" aria-label="Scratched plays">
+            <button
+              className="cuts-head"
+              aria-expanded={cutsOpen}
+              onClick={() => {
+                setCutsOpen(!cutsOpen);
+                save("flow-starred-cuts", !cutsOpen);
+              }}
+            >
+              {cutsOpen ? <ChevronDown className="ico" /> : <ChevronRight className="ico" />}
+              Scratched <span className="muted">({cut.length})</span>
+              <span className="muted end">Flow grades these too, so you'll see if your cuts were right.</span>
+            </button>
+            {cutsOpen &&
+              (cut.length ? (
+                cut.map((p) => {
+                  const g = games.get(p.gameId);
+                  return (
+                    <div className="cutrow" key={p.id}>
+                      <span className="who">
+                        <PlayLogo p={p} game={g} size={32} />
+                        <span className="wt">
+                          <span className="n">{who(p, g)}</span>
+                          <span className="m">
+                            {marketShort(p)} · {p.price ? fmtOdds(p.price.odds, fmt) : "est."} ·{" "}
+                            {pct0(p.estimate)}
+                          </span>
+                        </span>
+                      </span>
+                      <span className="why" role="group" aria-label={`Why you scratched ${p.subject}`}>
+                        {CUT_REASONS.map((r) => (
+                          <button
+                            key={r}
+                            aria-pressed={p.star?.reason === r}
+                            onClick={() =>
+                              state.mutate({
+                                id: p.id,
+                                patch: { cutReason: p.star?.reason === r ? null : r },
+                              })
+                            }
+                          >
+                            {r}
+                          </button>
+                        ))}
+                      </span>
+                      <button
+                        className="btn"
+                        onClick={() => move(p, "review", `${p.subject} is back in review.`)}
+                      >
+                        <RotateCcw className="ico" />
+                        Restore
+                      </button>
+                    </div>
+                  );
+                })
+              ) : (
+                <p className="cuts-empty">
+                  Scratched plays land here. Tag why you cut them if you want, and Flow shows how those calls
+                  turned out.
+                </p>
+              ))}
+          </section>
+        </section>
+
+        <FinalList
+          list={list}
+          games={games}
+          fmt={fmt}
+          goal={goal}
+          setGoal={setGoal}
+          date={date}
+          confirming={confirming}
+          setConfirming={setConfirming}
+          saving={logM.isPending}
+          onUnkeep={(p) => move(p, "review", `${p.subject} moved back to review.`)}
+          onSave={() =>
+            logM.mutate(date, {
+              onSuccess: (r) => {
+                setConfirming(false);
+                toast(`Saved ${r.logged} ${r.logged === 1 ? "pick" : "picks"} to My record.`);
+              },
+              onError: (e) => toast((e as Error).message),
+            })
+          }
+          onRecord={onRecord}
+          toast={toast}
+        />
+      </div>
+    </div>
+  );
+}
+
+function SideBySide({
+  plays,
+  games,
+  fmt,
+  tz,
+  list,
+  onClose,
+  onKeep,
+  onScratch,
+}: {
+  plays: PlaySummary[];
+  games: Map<string, BoardGame>;
+  fmt: OddsFormat;
+  tz: string;
+  list: PlaySummary[];
+  onClose: () => void;
+  onKeep: (p: PlaySummary) => void;
+  onScratch: (p: PlaySummary) => void;
+}) {
+  const lead = (f: (p: PlaySummary) => number | null) => {
+    const vals = plays.map(f).filter((v): v is number => v != null);
+    const m = vals.length ? Math.max(...vals) : null;
+    return (p: PlaySummary) => m != null && f(p) === m;
+  };
+  const rows: [string, (p: PlaySummary) => React.ReactNode, (p: PlaySummary) => boolean][] = [
+    [
+      "",
+      (p) => {
+        const g = games.get(p.gameId);
+        return (
+          <span className="who">
+            <PlayLogo p={p} game={g} size={32} />
+            <span className="wt">
+              <span className="n">{who(p, g)}</span>
+              <span className="m">{marketShort(p)}</span>
+              <span className="g">{gameLine(p, g, tz)}</span>
+            </span>
+          </span>
+        );
+      },
+      () => false,
+    ],
+    [
+      "Flow Signal",
+      (p) => (
+        <>
+          <span className="big">{p.signal ?? "—"}</span>
+          <span className="meter">
+            <i style={{ width: `${p.signal ?? 0}%` }} />
+          </span>
+        </>
+      ),
+      lead((p) => p.signal),
+    ],
+    [
+      "Flow chance",
+      (p) => (
+        <>
+          <span className="big">{pct0(p.estimate)}</span>
+          <span className="meter">
+            <i style={{ width: `${(p.estimate ?? 0) * 100}%` }} />
+          </span>
+        </>
+      ),
+      lead((p) => p.estimate),
+    ],
+    [
+      "Odds",
+      (p) =>
+        p.price ? (
+          <>
+            <b>{fmtOdds(p.price.odds, fmt)}</b>{" "}
+            <span className="muted">book says {pct0(p.price.implied)}</span>
+          </>
+        ) : (
+          <span className="muted">Estimated line, no price yet</span>
+        ),
+      lead(payout),
+    ],
+    [
+      "Value",
+      (p) => <b className={p.value == null ? "" : p.value >= 0 ? "pos" : "neg"}>{fmtValue(p.value)}</b>,
+      lead((p) => p.value),
+    ],
+    [
+      "Last 10",
+      (p) => (
+        <span className="tape-line">
+          <FormTape p={p} />
+          <small className="muted">{hits10(p)} of 10</small>
+        </span>
+      ),
+      lead(hits10),
+    ],
+    [
+      "Heads up",
+      (p) => {
+        const mate = list.findIndex((x) => x.gameId === p.gameId) + 1;
+        const tags = [
+          p.watch.length > 0 && (
+            <span key="w" className="chip watch">
+              Watch
+            </span>
+          ),
+          mate > 0 && (
+            <span key="m" className="chip same">
+              <Link2 className="ico" />
+              Same game as #{mate}
+            </span>
+          ),
+          p.lineSource === "estimated" && (
+            <span key="e" className="chip">
+              Estimated line
+            </span>
+          ),
+        ].filter(Boolean);
+        return tags.length ? <span className="tags">{tags}</span> : <span className="muted">Nothing</span>;
+      },
+      () => false,
+    ],
+    [
+      "",
+      (p) => (
+        <span className="acts start">
+          <button className="btn keep" onClick={() => onKeep(p)}>
+            <ListPlus className="ico" />
+            Keep
+          </button>
+          <button className="btn cut" onClick={() => onScratch(p)}>
+            <X className="ico" />
+            Scratch
+          </button>
+        </span>
+      ),
+      () => false,
+    ],
+  ];
+  return (
+    <div className="h2h">
+      <div className="h2h-top">
+        <h3>Side by side</h3>
+        <span className="muted">Cyan marks who leads each row</span>
+        <span className="sp" />
+        <button className="x" onClick={onClose} aria-label="Close comparison">
+          <X className="ico" />
+        </button>
+      </div>
+      <div className="h2h-grid" style={{ ["--n" as string]: plays.length }}>
+        {rows.map(([label, cell, win], i) => (
+          <div className="h2h-row" key={i}>
+            <div className="lab">{label}</div>
+            {plays.map((p) => (
+              <div key={p.id} className={`col ${win(p) ? "win" : ""}`}>
+                {cell(p)}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function FinalList({
+  list,
+  games,
+  fmt,
+  goal,
+  setGoal,
+  date,
+  confirming,
+  setConfirming,
+  saving,
+  onUnkeep,
+  onSave,
+  onRecord,
+  toast,
+}: {
+  list: PlaySummary[];
+  games: Map<string, BoardGame>;
+  fmt: OddsFormat;
+  goal: number;
+  setGoal: (n: number) => void;
+  date: string;
+  confirming: boolean;
+  setConfirming: (b: boolean) => void;
+  saving: boolean;
+  onUnkeep: (p: PlaySummary) => void;
+  onSave: () => void;
+  onRecord: () => void;
+  toast: Toast;
+}) {
+  const n = list.length;
+  const segs = Math.max(goal, n);
+  const rated = list.filter((p) => p.estimate != null);
+  const expected = rated.reduce((s, p) => s + p.estimate!, 0);
+  const avgChance = rated.length ? expected / rated.length : null;
+  const signals = list.filter((p) => p.signal != null);
+  const avgSignal = signals.length
+    ? Math.round(signals.reduce((s, p) => s + p.signal!, 0) / signals.length)
+    : null;
+  const likely = rated.filter((p) => p.estimate! >= 0.6).length;
+  const coin = rated.filter((p) => p.estimate! >= 0.5 && p.estimate! < 0.6).length;
+  const long = rated.length - likely - coin;
+  const logged = list.filter((p) => p.pick).length;
+
+  const warns: string[] = [];
+  const byGame = new Map<string, number>();
+  list.forEach((p) => byGame.set(p.gameId, (byGame.get(p.gameId) ?? 0) + 1));
+  byGame.forEach((k, id) => {
+    if (k < 2) return;
+    const g = games.get(id);
+    warns.push(
+      `${k} plays from ${g ? `${g.away.code} @ ${g.home.code}` : "one game"}. If that game goes sideways, they can lose together.`,
+    );
+  });
+  const watch = list.filter((p) => p.watch.length).length;
+  if (watch) warns.push(`${watch} Watch ${watch === 1 ? "play has" : "plays have"} thin evidence.`);
+  const est = list.filter((p) => !p.price).length;
+  if (est)
+    warns.push(
+      `${est} ${est === 1 ? "play has" : "plays have"} no price yet. Add your Betway price to see the value.`,
+    );
+
+  const note =
+    n === 0
+      ? "Press Keep on a play to add it here."
+      : n < goal
+        ? `${goal - n} more to hit your goal.`
+        : n === goal
+          ? `Locked at ${goal}. Nice and tight.`
+          : `${n - goal} over your goal. Scratch the weakest to trim it.`;
+
+  const copy = () => {
+    const txt = list
+      .map((p, i) => {
+        const g = games.get(p.gameId);
+        return `${i + 1}. ${who(p, g)} · ${marketShort(p)} · ${p.price ? fmtOdds(p.price.odds, fmt) : "no price"}`;
+      })
+      .join("\n");
+    navigator.clipboard.writeText(`Flow final list, ${fmtDay(date)}\n${txt}`).then(
+      () => toast("Final list copied."),
+      () => toast("Couldn't copy. Your browser blocked the clipboard."),
+    );
+  };
+
+  return (
+    <aside className="dock" aria-label="Final list">
+      <div className="dock-head">
+        <h2>Final list</h2>
+        <span className="goal">
+          Goal
+          <button onClick={() => setGoal(goal - 1)} aria-label="Lower goal" disabled={goal <= 1}>
+            <Minus className="ico" />
+          </button>
+          <b>{goal}</b>
+          <button onClick={() => setGoal(goal + 1)} aria-label="Raise goal" disabled={goal >= 30}>
+            <Plus className="ico" />
+          </button>
+        </span>
+      </div>
+      <div className="count">
+        <b>{n}</b>
+        <span>
+          of {goal} {goal === 1 ? "play" : "plays"}
+        </span>
+      </div>
+      <div className="segs" style={{ ["--goal" as string]: segs }} aria-hidden="true">
+        {Array.from({ length: segs }, (_, i) => (
+          <i key={i} className={i < n ? (i >= goal ? "over" : "on") : undefined} />
+        ))}
+      </div>
+      <p className={`segnote ${n === goal ? "done" : ""}`}>{note}</p>
+
+      <ol className="fl">
+        {n ? (
+          list.map((p) => {
+            const g = games.get(p.gameId);
+            return (
+              <li key={p.id}>
+                <PlayLogo p={p} game={g} size={24} />
+                <span className="wt">
+                  <span className="n">{who(p, g)}</span>
+                  <span className="m">{marketShort(p)}</span>
+                </span>
+                <span className="r">
+                  <b>{p.price ? fmtOdds(p.price.odds, fmt) : "est."}</b>
+                  <span>{p.pick ? "Logged" : pct0(p.estimate)}</span>
+                </span>
+                <button
+                  className="x"
+                  onClick={() => onUnkeep(p)}
+                  aria-label={`Move ${p.subject} back to review`}
+                >
+                  <X className="ico" />
+                </button>
+              </li>
+            );
+          })
+        ) : (
+          <li className="none">Your final list is empty.</li>
+        )}
+      </ol>
+
+      <dl className="stats">
+        <div>
+          <dd>{avgSignal ?? "—"}</dd>
+          <dt>Average signal</dt>
+        </div>
+        <div>
+          <dd>{pct0(avgChance)}</dd>
+          <dt>Average Flow chance</dt>
+        </div>
+        <div>
+          <dd>{rated.length ? expected.toFixed(1) : "—"}</dd>
+          <dt>Hits Flow expects of {n}</dt>
+        </div>
+      </dl>
+      {rated.length > 0 && (
+        <div className="mix">
+          <div className="mix-bar" aria-hidden="true">
+            {likely > 0 && <i className="a" style={{ flexGrow: likely }} />}
+            {coin > 0 && <i className="b" style={{ flexGrow: coin }} />}
+            {long > 0 && <i className="c" style={{ flexGrow: long }} />}
+          </div>
+          <div className="mix-key">
+            <span>
+              <i className="a" />
+              {likely} likely (60%+)
+            </span>
+            <span>
+              <i className="b" />
+              {coin} coin flip
+            </span>
+            <span>
+              <i className="c" />
+              {long} long shot (under 50%)
+            </span>
+          </div>
+        </div>
+      )}
+      {warns.length > 0 && (
+        <div className="warns">
+          {warns.map((w) => (
+            <p key={w}>
+              <TriangleAlert className="ico" />
+              <span>{w}</span>
+            </p>
+          ))}
+        </div>
+      )}
+      <div className="dock-acts">
+        <button className="tb primary" disabled={!n || saving} onClick={() => setConfirming(true)}>
+          <ClipboardCheck className="ico" />
+          {n && logged === n ? "Saved to My record" : "Save to My record"}
+        </button>
+        <button className="tb ghost" disabled={!n} onClick={copy}>
+          <Copy className="ico" />
+          Copy
+        </button>
+      </div>
+      {confirming && n > 0 && (
+        <div className="confirm">
+          <span>
+            Save{" "}
+            <b>
+              {n} {n === 1 ? "pick" : "picks"}
+            </b>{" "}
+            to My record for <b>{fmtDay(date)}</b>? You can add your stake and Betway price there.
+          </span>
+          <span className="row2">
+            <button className="tb primary" disabled={saving} onClick={onSave}>
+              {saving ? "Saving" : `Save ${n} ${n === 1 ? "pick" : "picks"}`}
+            </button>
+            <button className="tb ghost" onClick={() => setConfirming(false)}>
+              Cancel
+            </button>
+          </span>
+        </div>
+      )}
+      {logged > 0 && !confirming && (
+        <p className="fine">
+          {logged} of {n} already in{" "}
+          <button className="lnk" onClick={onRecord}>
+            My record
+          </button>
+          .
+        </p>
+      )}
+      <p className="fine">
+        Flow never places bets. Saving logs these as your picks so My record can grade them from box scores.
+      </p>
+    </aside>
+  );
+}

@@ -49,7 +49,7 @@ export function Filters({ f, set }: { f: FilterState; set: (p: Partial<FilterSta
       </label>
       <label className="check">
         <input type="checkbox" checked={f.savedOnly} onChange={(e) => set({ savedOnly: e.target.checked })} />{" "}
-        Saved only
+        Starred only
       </label>
     </div>
   );
