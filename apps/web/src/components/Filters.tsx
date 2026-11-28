@@ -1,24 +1,4 @@
-export interface FilterState {
-  league: string;
-  game: string;
-  market: string;
-  lines: "all" | "book" | "estimated";
-  minSig: number;
-  watch: boolean;
-  savedOnly: boolean;
-  sort: "signal" | "value" | "time";
-}
-
-export const DEFAULT_FILTERS: FilterState = {
-  league: "All",
-  game: "all",
-  market: "all",
-  lines: "all",
-  minSig: 0,
-  watch: true,
-  savedOnly: false,
-  sort: "signal",
-};
+import type { FilterState } from "../lib/filters";
 
 export function Filters({ f, set }: { f: FilterState; set: (p: Partial<FilterState>) => void }) {
   return (
