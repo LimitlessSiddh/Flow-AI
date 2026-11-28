@@ -254,6 +254,25 @@ export const leftOff = sqliteTable("left_off", {
   scanId: text("scan_id"),
 });
 
+/**
+ * One row per background job run (nightly grading, closing prices run from the Mac's scheduler).
+ * A `running` row doubles as a lock so two runs never grade at the same time.
+ */
+export const jobRuns = sqliteTable(
+  "job_runs",
+  {
+    id: text("id").primaryKey(),
+    job: text("job").notNull(), // grade | close
+    trigger: text("trigger").notNull(), // schedule | manual | app
+    startedAt: text("started_at").notNull(),
+    finishedAt: text("finished_at"),
+    status: text("status").notNull(), // running | ok | partial | failed | skipped
+    summary: json<Record<string, unknown>>("summary"),
+    error: text("error"),
+  },
+  (t) => [index("job_runs_job_started").on(t.job, t.startedAt)],
+);
+
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
@@ -268,4 +287,5 @@ export type ScanRow = typeof scans.$inferSelect;
 export type HistoryRow = typeof playHistory.$inferSelect;
 export type NewHistory = typeof playHistory.$inferInsert;
 export type PickRow = typeof picks.$inferSelect;
+export type JobRunRow = typeof jobRuns.$inferSelect;
 export type NewPick = typeof picks.$inferInsert;

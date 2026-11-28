@@ -29,9 +29,36 @@ compare old and new versions instead of mixing them.
 ```
  scan ──► plays (board) ──► play_history (snapshot, until the game starts)
  "I bet this" / Log a bet ──► picks
- every 10 min while the app runs ──► closing prices for games starting within 40 min
- on startup + every hour ──► grade the last 3 days from NHL / ESPN box scores
+ every 10 min (Mac scheduler, and the app) ──► closing prices for games starting within 40 min
+ 2, 5, 8 AM + at login (Mac scheduler), and hourly in the app ──► grade every open play from the last 7 days
 ```
+
+## Nightly grading with Flow closed
+
+`pnpm schedule install` sets up two macOS launchd jobs (`~/Library/LaunchAgents/com.flow.*.plist`). launchd
+is built into macOS: free, no server, nothing extra running.
+
+| Job     | When                                    | What it does                                                         |
+| ------- | --------------------------------------- | -------------------------------------------------------------------- |
+| `grade` | 2, 5 and 8 AM, and at login             | `pnpm grade`: every date in the last 7 days that still has open rows |
+| `close` | every 10 minutes while the Mac is awake | `pnpm close`: stops at once unless a game starts within 40 minutes   |
+
+- **Asleep or off.** launchd runs a missed 2 AM job as soon as the Mac wakes, and the login run catches up after
+  the Mac was off. Because every run looks back a week, nothing is lost by skipping a night.
+- **Three runs a night.** 2 AM grades almost everything; 5 and 8 AM pick up late west-coast games and late stat
+  feeds. Each run only fills in rows with no result, so extra runs are free and never touch a result you set.
+- **Postponed games.** Rows wait while the game isn't final. After 8 hours past the start they count as "needs a
+  look" (same rule as the record page), and they keep being retried for 7 days.
+- **One at a time.** Every run writes a row to `job_runs`; a `running` row is a lock, so the app's hourly grading
+  and the scheduler never grade at once. A run that died (Mac slept mid-run) stops locking after 30 minutes.
+  The SQLite file waits up to 10 seconds for a lock instead of failing when the app is writing.
+- **Logs.** `data/logs/grade.log` and `close.log`, trimmed to stay under 1 MB. `pnpm health` shows whether the jobs
+  are installed and how the last run went. A Notification Center banner says what got graded.
+- **Odds API credits.** The close job pays only for your own prop picks, at most once per game (the attempt is
+  saved before the call), and never below `ODDS_MIN_CREDITS`. In a fresh process it uses the last credit count
+  the database saw. Game-line closes come from ESPN, free.
+- **Node upgrades.** The jobs point at the Node binary that ran `pnpm schedule install`. If Node moves,
+  `pnpm health` says so; run `pnpm schedule install` again.
 
 - **Grading** (`packages/engine/src/settle.ts`) uses final scores for team markets and the player's game log for
   props. A player who didn't play is graded `void`, like the books do. If the stats source has no answer, the row
@@ -59,10 +86,11 @@ Every number stays computed in code. AI never grades a result or changes a stat.
 - **SQLite, same file.** One user, one laptop, a few hundred rows a day: about 100k rows a year, which SQLite
   reads in milliseconds. No server to run, free, and Drizzle keeps the move to Postgres a config change when
   Flow has more users.
-- **Timers inside the API process, no Redis or queue.** The jobs are two small loops (closing prices, grading)
-  for one person. A queue (Redis, BullMQ) earns its keep with many workers or many users; here it would be one
+- **launchd plus timers inside the API process, no Redis or queue.** The jobs are two small loops (closing
+  prices, grading) for one person. A queue (Redis, BullMQ) earns its keep with many workers or many users; here it would be one
   more thing to install and keep running for no gain. The same functions run from the terminal
-  (`pnpm settle`, `pnpm close`), so a cron job or a hosted scheduler can call them later without changes.
+  (`pnpm grade`, `pnpm close`); launchd calls them when the app is closed, and a hosted scheduler can call
+  them later without changes.
 - **Box scores, not web searches, for grading.** Official stats are free, exact and instant; searching a few
   hundred plays a night would be slower, cost usage, and could misread a page.
 - **CSV export.** `Spreadsheet` on the record page (or `/api/record.csv`) downloads every row, for your own
