@@ -1,4 +1,6 @@
 import type { Board, BoardGame } from "@flow/core";
+import { useEffect, useRef } from "react";
+import { gamePlays, railGames } from "../lib/filters";
 import { fmtTime, tzAbbr } from "../lib/format";
 import { TeamLogo } from "./TeamLogo";
 
@@ -17,12 +19,30 @@ export function GameRail({
   tz: string;
   onGame: (id: string) => void;
 }) {
-  const games = board.games.filter((g) => league === "All" || g.league === league);
+  const games = railGames(board, league);
+  const plays = (g: BoardGame) => gamePlays(board, g, past);
+  const rail = useRef<HTMLElement>(null);
+
+  // Keep the picked game in view without moving the page.
+  useEffect(() => {
+    const el = rail.current;
+    const card = el?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!el || !card) return;
+    const left = card.offsetLeft - el.offsetLeft;
+    const right = left + card.offsetWidth;
+    const pad = 48; // clears the fade on the right edge
+    let to: number | null = null;
+    if (left < el.scrollLeft) to = left;
+    else if (right > el.scrollLeft + el.clientWidth - pad) to = right - el.clientWidth + pad;
+    if (to == null) return;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ left: to, behavior: calm ? "auto" : "smooth" });
+  }, [game, league]);
+
   if (!board.games.length) return null;
-  const plays = (g: BoardGame) => board.plays.filter((p) => p.gameId === g.id && !p.dismissed);
   return (
     <div className="wrap">
-      <nav className="rail" aria-label="Games">
+      <nav className="rail" aria-label="Games" ref={rail}>
         <button className="game all" aria-pressed={game === "all"} onClick={() => onGame("all")}>
           <span className="g-top">
             <span>{league === "All" ? "All leagues" : league}</span>

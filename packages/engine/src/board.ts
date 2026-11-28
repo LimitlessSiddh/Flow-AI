@@ -125,7 +125,12 @@ function summarize(
 }
 
 export function getBoard(db: Db, date: string, o: BoardOptions): Board {
-  const playRows = db.select().from(playsT).where(eq(playsT.date, date)).orderBy(desc(playsT.signal)).all();
+  const playRows = db
+    .select()
+    .from(playsT)
+    .where(eq(playsT.date, date))
+    .orderBy(desc(playsT.signal), asc(playsT.id))
+    .all();
   const ids = playRows.map((p) => p.id);
   const priceRows = ids.length ? db.select().from(pricesT).where(inArray(pricesT.playId, ids)).all() : [];
   const states = ids.length ? db.select().from(userState).where(inArray(userState.playId, ids)).all() : [];
@@ -141,7 +146,12 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
       o,
     ),
   );
-  const gameRows = db.select().from(gamesT).where(eq(gamesT.date, date)).orderBy(asc(gamesT.startTime)).all();
+  const gameRows = db
+    .select()
+    .from(gamesT)
+    .where(eq(gamesT.date, date))
+    .orderBy(asc(gamesT.startTime), asc(gamesT.id))
+    .all();
   const games: BoardGame[] = gameRows.map((g) => ({
     id: g.id,
     league: g.league,

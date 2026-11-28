@@ -881,6 +881,15 @@ body::before {
   display: block;
   margin-bottom: 4px;
 }
+.empty .linkbtn {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 details.supp {
   margin-top: 20px;
   font-size: 13px;
