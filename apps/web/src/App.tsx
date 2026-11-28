@@ -1,4 +1,4 @@
-import type { OddsFormat } from "@flow/core";
+import type { OddsFormat, PlaySummary } from "@flow/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api/client";
@@ -9,6 +9,7 @@ import { DEFAULT_FILTERS, Filters, type FilterState } from "./components/Filters
 import { GameRail } from "./components/GameRail";
 import { Header, type View } from "./components/Header";
 import { RecordPage } from "./components/record/RecordPage";
+import { StarredPage } from "./components/starred/StarredPage";
 import { filterPlays, PlayList } from "./components/PlayList";
 import { Toast, type ToastMsg } from "./components/Toast";
 import { useBoard, useInvalidate, useMeta, usePlayState } from "./hooks/queries";
@@ -67,13 +68,15 @@ export function App() {
     api.saveSettings({ oddsFormat: x }).catch(() => {});
   };
 
-  const [view, setViewState] = useState<View>(() =>
-    load<string>("flow-view", "board") === "record" ? "record" : "board",
-  );
+  const [view, setViewState] = useState<View>(() => {
+    const v = load<string>("flow-view", "board");
+    return v === "record" || v === "starred" ? v : "board";
+  });
   const setView = (v: View) => {
     setViewState(v);
     save("flow-view", v);
-    if (v === "record") select(null);
+    if (v !== "board") select(null);
+    window.scrollTo({ top: 0 });
   };
 
   const [helpOpen, setHelpOpen] = useState(false);
@@ -150,6 +153,42 @@ export function App() {
     );
   };
 
+  const toggleStar = useCallback(
+    (p: PlaySummary) => {
+      const prev = p.star;
+      state.mutate({ id: p.id, patch: { saved: !p.saved } });
+      if (p.saved)
+        showToast(`Unstarred ${p.subject}.`, () =>
+          state.mutate({
+            id: p.id,
+            patch: prev ? { stage: prev.stage, cutReason: prev.reason } : { saved: true },
+          }),
+        );
+      else showToast(`Starred ${p.subject}. Compare it on the Starred page.`);
+    },
+    [state, showToast],
+  );
+  const starredCount = useMemo(() => board?.plays.filter((p) => p.saved).length ?? 0, [board]);
+
+  // S stars the play under the pointer, or the focused one
+  const hover = useRef<string | null>(null);
+  useEffect(() => {
+    if (view !== "board") return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "s" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const el = document.activeElement as HTMLElement | null;
+      if (el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;
+      if (document.querySelector("dialog[open]")) return;
+      const id = (el?.closest("[data-play]") as HTMLElement | null)?.dataset.play ?? hover.current;
+      const p = id ? board?.plays.find((x) => x.id === id) : undefined;
+      if (!p) return;
+      e.preventDefault();
+      toggleStar(p);
+    };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [view, board, toggleStar]);
+
   const plays = useMemo(() => (board ? filterPlays(board, f, past) : []), [board, f, past]);
   const games = useMemo(() => new Map((board?.games ?? []).map((g) => [g.id, g])), [board]);
 
@@ -189,6 +228,7 @@ export function App() {
       <Header
         view={view}
         onView={setView}
+        starred={starredCount}
         date={date ?? today ?? ""}
         today={today ?? ""}
         tz={tz}
@@ -210,6 +250,22 @@ export function App() {
         </div>
       )}
       {view === "record" && meta && <RecordPage meta={meta} fmt={fmt} toast={showToast} />}
+      {view === "starred" &&
+        (board && meta && date ? (
+          <StarredPage
+            board={board}
+            date={date}
+            past={past}
+            fmt={fmt}
+            tz={tz}
+            goal={Number(meta.settings.listGoal) || 10}
+            toast={showToast}
+            onBoard={() => setView("board")}
+            onRecord={() => setView("record")}
+          />
+        ) : (
+          !err && <div className="wrap empty">Loading your starred plays…</div>
+        ))}
       {view === "board" && (
         <>
           {past && board && (
@@ -245,6 +301,8 @@ export function App() {
                   fmt={fmt}
                   tz={tz}
                   onSelect={(id) => select(sel === id && !mobile() ? null : id)}
+                  onStar={toggleStar}
+                  onHover={(id) => (hover.current = id)}
                   emptyHint={emptyHint}
                 />
               ) : (

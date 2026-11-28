@@ -29,6 +29,11 @@ export interface PlayPrice {
   origin: string;
   implied: number;
 }
+/** review: still deciding · list: on your final list · cut: scratched */
+export type StarStage = "review" | "list" | "cut";
+export const STAR_STAGES: readonly StarStage[] = ["review", "list", "cut"];
+export const CUT_REASONS = ["Too risky", "Long shot", "Bad price", "Matchup", "Gut call"] as const;
+
 export interface PlaySummary {
   id: string;
   date: string;
@@ -64,7 +69,10 @@ export interface PlaySummary {
   seasonGames: number | null;
   quality: number;
   origin: string;
+  /** starred (the star on the board) */
   saved: boolean;
+  /** where a starred play sits on the Starred page; null when not starred */
+  star: { stage: StarStage; reason: string | null; at: string | null } | null;
   dismissed: boolean;
   /** your logged bet on this play, if any */
   pick: { id: string; odds: number | null; outcome: Outcome | null } | null;

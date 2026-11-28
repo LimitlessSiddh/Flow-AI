@@ -5,6 +5,7 @@ export interface FilterState {
   lines: "all" | "book" | "estimated";
   minSig: number;
   watch: boolean;
+  /** show starred plays only */
   savedOnly: boolean;
   sort: "signal" | "value" | "time";
 }
@@ -69,7 +70,7 @@ export function Filters({ f, set }: { f: FilterState; set: (p: Partial<FilterSta
       </label>
       <label className="check">
         <input type="checkbox" checked={f.savedOnly} onChange={(e) => set({ savedOnly: e.target.checked })} />{" "}
-        Saved only
+        Starred only
       </label>
     </div>
   );

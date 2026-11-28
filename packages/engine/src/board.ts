@@ -3,6 +3,7 @@ import {
   betValue,
   flowEstimate,
   impliedFromAmerican,
+  STAR_STAGES,
   tier,
   valueLabel,
   type Board,
@@ -10,6 +11,7 @@ import {
   type PlayDetail,
   type PlayPrice,
   type PlaySummary,
+  type StarStage,
 } from "@flow/core";
 import { STAT_LABEL, type StatKey } from "@flow/data";
 import {
@@ -65,7 +67,7 @@ function toPrice(r: PriceRow, preferredBook: string): PlayPrice {
 function summarize(
   p: PlayRow,
   prices: PriceRow[],
-  state: { saved: boolean; dismissed: boolean } | undefined,
+  state: StateRow | undefined,
   result: { won: boolean | null; push: boolean; value: number | null } | undefined,
   pick: PickRow | undefined,
   o: BoardOptions,
@@ -112,6 +114,9 @@ function summarize(
     quality: p.quality,
     origin: p.origin,
     saved: state?.saved ?? false,
+    star: state?.saved
+      ? { stage: toStage(state.stage), reason: state.cutReason ?? null, at: state.stagedAt ?? null }
+      : null,
     dismissed: state?.dismissed ?? false,
     pick: pick
       ? {
@@ -229,17 +234,46 @@ export function getPlay(db: Db, id: string, o: BoardOptions): PlayDetail | null 
   };
 }
 
-export function setPlayState(db: Db, id: string, patch: Partial<{ saved: boolean; dismissed: boolean }>) {
+type StateRow = typeof userState.$inferSelect;
+const toStage = (s: string | null | undefined): StarStage =>
+  STAR_STAGES.includes(s as StarStage) ? (s as StarStage) : "review";
+
+export interface PlayStatePatch {
+  saved?: boolean;
+  dismissed?: boolean;
+  /** Moves a starred play between review, the final list and scratched. Setting it also stars the play. */
+  stage?: StarStage;
+  cutReason?: string | null;
+}
+
+/**
+ * Star, unstar, dismiss or move a play on the Starred page.
+ * Starring puts a play in review. Unstarring clears its stage and reason.
+ * A reason only sticks to scratched plays.
+ */
+export function setPlayState(db: Db, id: string, patch: PlayStatePatch, now = new Date()) {
   const cur = db.select().from(userState).where(eq(userState.playId, id)).get();
-  const next = {
+  const at = now.toISOString();
+  const next: StateRow = {
     saved: false,
     dismissed: false,
     tracked: false,
+    stage: null,
+    cutReason: null,
+    stagedAt: null,
     ...cur,
-    ...patch,
     playId: id,
-    updatedAt: new Date().toISOString(),
+    updatedAt: at,
   };
+  if (patch.dismissed != null) next.dismissed = patch.dismissed;
+  if (patch.saved === false)
+    Object.assign(next, { saved: false, stage: null, cutReason: null, stagedAt: null });
+  if (patch.saved === true && !next.saved)
+    Object.assign(next, { saved: true, stage: "review", stagedAt: at });
+  if (patch.stage && patch.stage !== next.stage)
+    Object.assign(next, { saved: true, stage: patch.stage, stagedAt: at, cutReason: null });
+  if (patch.cutReason !== undefined && next.stage === "cut") next.cutReason = patch.cutReason;
+  if (next.stage !== "cut") next.cutReason = null;
   db.insert(userState).values(next).onConflictDoUpdate({ target: userState.playId, set: next }).run();
 }
 

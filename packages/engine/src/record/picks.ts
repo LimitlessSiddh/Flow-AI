@@ -95,6 +95,22 @@ export function pickFromPlay(db: Db, playId: string, o: BoardOptions, now = new 
 }
 
 /**
+ * Log your final list as picks: every play you starred and kept for that day.
+ * Plays already logged keep their pick (and any stake or price you added); graded ones are left alone.
+ */
+export function logFinalList(db: Db, date: string, o: BoardOptions, now = new Date()) {
+  const kept = db
+    .select({ id: userState.playId, stagedAt: userState.stagedAt })
+    .from(userState)
+    .innerJoin(playsT, eq(playsT.id, userState.playId))
+    .where(and(eq(playsT.date, date), eq(userState.saved, true), eq(userState.stage, "list")))
+    .all()
+    .sort((a, b) => (a.stagedAt ?? "").localeCompare(b.stagedAt ?? ""));
+  const picks = kept.map((k) => pickFromPlay(db, k.id, o, now));
+  return { logged: picks.length, picks: picks.map((p) => p.id) };
+}
+
+/**
  * Log a bet you typed in yourself: one Flow didn't list, or one from a past day.
  * Flow finds the game (and the player, for props). If it had a play on the same market and line, the pick
  * is linked to it and keeps Flow's numbers at your price. With an outcome, the pick counts as graded by you.

@@ -8,6 +8,7 @@ import type {
   RecordReport,
   RecordView,
   ScanStatus,
+  StarStage,
 } from "@flow/core";
 
 export interface RecordParams {
@@ -56,12 +57,20 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 
 const json = (b: unknown) => JSON.stringify(b);
 
+/** Star, unstar, dismiss, or move a starred play between review, the final list and scratched. */
+export type PlayStatePatch = Partial<{
+  saved: boolean;
+  dismissed: boolean;
+  stage: StarStage;
+  cutReason: string | null;
+}>;
+
 export const api = {
   meta: () => req<Meta>("/api/meta"),
   board: (date: string) => req<Board>(`/api/board?date=${date}`),
   dates: (from: string, to: string) => req<DaySummary[]>(`/api/dates?from=${from}&to=${to}`),
   play: (id: string) => req<PlayDetail>(`/api/plays/${encodeURIComponent(id)}`),
-  setState: (id: string, patch: Partial<{ saved: boolean; dismissed: boolean }>) =>
+  setState: (id: string, patch: PlayStatePatch) =>
     req<{ ok: true }>(`/api/plays/${encodeURIComponent(id)}/state`, { method: "PATCH", body: json(patch) }),
   setPrice: (id: string, odds: string, line?: number | null) =>
     req<PlayDetail>(`/api/plays/${encodeURIComponent(id)}/price`, {
@@ -94,6 +103,8 @@ export const api = {
   updatePick: (id: string, patch: PickPatch) =>
     req<{ id: string }>(`/api/picks/${encodeURIComponent(id)}`, { method: "PATCH", body: json(patch) }),
   deletePick: (id: string) => req<{ ok: true }>(`/api/picks/${encodeURIComponent(id)}`, { method: "DELETE" }),
-  saveSettings: (s: Partial<{ oddsFormat: "american" | "decimal"; theme: string }>) =>
+  logFinalList: (date: string) =>
+    req<{ logged: number; picks: string[] }>("/api/starred/log", { method: "POST", body: json({ date }) }),
+  saveSettings: (s: Partial<{ oddsFormat: "american" | "decimal"; theme: string; listGoal: number }>) =>
     req<{ ok: true }>("/api/settings", { method: "PUT", body: json(s) }),
 };

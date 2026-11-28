@@ -11,6 +11,7 @@ import {
   getBoard,
   getRecord,
   logPick,
+  logFinalList,
   pickFromPlay,
   PickError,
   PickInputSchema,
@@ -87,6 +88,8 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
       .object({
         oddsFormat: z.enum(["american", "decimal"]).optional(),
         theme: z.enum(["dark", "light", "system"]).optional(),
+        /** how many plays you aim for on your final list */
+        listGoal: z.coerce.number().int().min(1).max(30).transform(String).optional(),
       })
       .parse(req.body);
     for (const [key, value] of Object.entries(body)) {
@@ -118,8 +121,16 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
   });
 
   app.patch<{ Params: { id: string } }>("/api/plays/:id/state", async (req) => {
-    const body = z.object({ saved: z.boolean(), dismissed: z.boolean() }).partial().parse(req.body);
-    setPlayState(db, req.params.id, body);
+    const body = z
+      .object({
+        saved: z.boolean(),
+        dismissed: z.boolean(),
+        stage: z.enum(["review", "list", "cut"]),
+        cutReason: z.string().trim().max(40).nullable(),
+      })
+      .partial()
+      .parse(req.body);
+    setPlayState(db, req.params.id, body, deps.now());
     return { ok: true };
   });
 
@@ -256,6 +267,12 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
       return reply.status(201).send(pickFromPlay(db, fromPlay.data.playId, o, deps.now()));
     const pick = await logPick(db, deps.sources, PickInputSchema.parse(req.body), o, deps.now());
     return reply.status(201).send(pick);
+  });
+
+  // Starred: save the day's final list to My Record in one go.
+  app.post("/api/starred/log", async (req) => {
+    const { date = today() } = DateQ.parse(req.body ?? {});
+    return logFinalList(db, date, o, deps.now());
   });
 
   app.patch<{ Params: { id: string } }>("/api/picks/:id", async (req) =>

@@ -1,7 +1,5 @@
 import type { BoardGame, OddsFormat, PlayDetail } from "@flow/core";
 import {
-  Bookmark,
-  BookmarkCheck,
   ChartLine,
   Check,
   CheckCheck,
@@ -9,6 +7,7 @@ import {
   CircleAlert,
   CircleCheck,
   Eye,
+  Star,
   TrendingDown,
   X,
 } from "lucide-react";
@@ -348,10 +347,10 @@ function Detail({
         <button
           className="tb"
           aria-pressed={p.saved}
-          onClick={() => toggle("saved", "Saved to your list", "Removed from saved")}
+          onClick={() => toggle("saved", "Starred. Compare it on the Starred page.", "Unstarred")}
         >
-          {p.saved ? <BookmarkCheck className="ico" /> : <Bookmark className="ico" />}
-          {p.saved ? "Saved" : "Save"}
+          <Star className={`ico ${p.saved ? "filled" : ""}`} />
+          {p.saved ? "Starred" : "Star"}
         </button>
         {(!past || p.pick) && (
           <button

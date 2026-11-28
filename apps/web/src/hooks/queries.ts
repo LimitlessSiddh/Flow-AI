@@ -1,5 +1,6 @@
+import type { Board, PlaySummary } from "@flow/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type RecordParams } from "../api/client";
+import { api, type PlayStatePatch, type RecordParams } from "../api/client";
 
 export const useMeta = () => useQuery({ queryKey: ["meta"], queryFn: api.meta, staleTime: 60_000 });
 
@@ -27,13 +28,47 @@ export function useInvalidate() {
   };
 }
 
+/** What a patch does to a play, mirrored from the server so stars and moves show instantly. */
+export function applyStatePatch(
+  p: PlaySummary,
+  patch: PlayStatePatch,
+  at = new Date().toISOString(),
+): PlaySummary {
+  const next = { ...p };
+  if (patch.dismissed != null) next.dismissed = patch.dismissed;
+  if (patch.saved === false) Object.assign(next, { saved: false, star: null });
+  if (patch.saved === true && !p.saved)
+    Object.assign(next, { saved: true, star: { stage: "review", reason: null, at } });
+  if (patch.stage && patch.stage !== next.star?.stage)
+    Object.assign(next, { saved: true, star: { stage: patch.stage, reason: null, at } });
+  if (patch.cutReason !== undefined && next.star?.stage === "cut")
+    next.star = { ...next.star, reason: patch.cutReason };
+  return next;
+}
+
+/** Star, dismiss or move a play. The board updates right away; the server confirms in the background. */
 export function usePlayState() {
+  const qc = useQueryClient();
   const inv = useInvalidate();
   return useMutation({
-    mutationFn: (v: { id: string; patch: Partial<{ saved: boolean; dismissed: boolean }> }) =>
-      api.setState(v.id, v.patch),
-    onSuccess: inv,
+    mutationFn: (v: { id: string; patch: PlayStatePatch }) => api.setState(v.id, v.patch),
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey: ["board"] });
+      const before = qc.getQueriesData<Board>({ queryKey: ["board"] });
+      qc.setQueriesData<Board>({ queryKey: ["board"] }, (b) =>
+        b ? { ...b, plays: b.plays.map((p) => (p.id === v.id ? applyStatePatch(p, v.patch) : p)) } : b,
+      );
+      return { before };
+    },
+    onError: (_e, _v, ctx) => ctx?.before.forEach(([k, d]) => qc.setQueryData(k, d)),
+    onSettled: inv,
   });
+}
+
+/** Save the day's final list to My Record. */
+export function useLogFinalList() {
+  const inv = useInvalidate();
+  return useMutation({ mutationFn: (date: string) => api.logFinalList(date), onSuccess: inv });
 }
 
 export function useSetPrice() {

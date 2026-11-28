@@ -5,11 +5,13 @@ import { fmtDay, fmtTime } from "../lib/format";
 import { Brand } from "./Brand";
 import { DatePicker } from "./DatePicker";
 
-export type View = "board" | "record";
+export type View = "board" | "starred" | "record";
 
 export function Header(props: {
   view: View;
   onView: (v: View) => void;
+  /** how many plays you starred on this day */
+  starred: number;
   date: string;
   today: string;
   tz: string;
@@ -38,11 +40,17 @@ export function Header(props: {
           <button aria-pressed={props.view === "board"} onClick={() => props.onView("board")}>
             Board
           </button>
+          <button aria-pressed={props.view === "starred"} onClick={() => props.onView("starred")}>
+            Starred
+            <span className={`cnt ${props.starred ? "" : "zero"}`} key={props.starred}>
+              {props.starred}
+            </span>
+          </button>
           <button aria-pressed={props.view === "record"} onClick={() => props.onView("record")}>
             My record
           </button>
         </nav>
-        {props.view === "board" && (
+        {props.view !== "record" && (
           <div className="when">
             <button
               ref={setAnchor}
