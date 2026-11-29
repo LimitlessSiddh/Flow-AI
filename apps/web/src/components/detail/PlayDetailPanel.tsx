@@ -217,7 +217,11 @@ function Detail({
         <div className="legend">
           <span>
             <i style={{ background: "var(--accent)" }} />
-            Cleared {p.kind === "moneyline" ? "(won)" : p.line}
+            {p.kind === "moneyline"
+              ? "Won"
+              : p.side === "Over" || p.side === "Under"
+                ? `${p.side} ${p.line}`
+                : `Cleared ${p.line}`}
           </span>
           <span>
             <i style={{ background: "var(--miss)" }} />
@@ -225,7 +229,7 @@ function Detail({
           </span>
           <span>
             <i style={{ background: "var(--rule)", height: 2 }} />
-            Line
+            Line{p.kind !== "moneyline" && p.stat !== "anytimeTd" && p.line != null ? ` ${p.line}` : ""}
           </span>
           {p.kind !== "moneyline" && p.stat !== "anytimeTd" && (
             <span>
