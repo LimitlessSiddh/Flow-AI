@@ -108,6 +108,22 @@ export function betValue(model: number | null, odds: number | null): number | nu
   return (est - impliedFromAmerican(odds)) * 100;
 }
 
+/**
+ * Lowest chance Flow needs before a long-shot prop can show on price alone. Below it the sample is mostly
+ * noise, even when the odds look generous.
+ */
+export const MIN_CHANCE_FOR_PRICE_SHOW = 0.2;
+
+/**
+ * Long-shot yes/no props like anytime touchdown hit in under half of games by nature, so the hit-rate Signal
+ * hides them even at a good price. They show when Flow's chance beats the price's chance instead.
+ */
+export function beatsPrice(model: number | null, odds: number | null): boolean {
+  if (model == null || model < MIN_CHANCE_FOR_PRICE_SHOW) return false;
+  const v = betValue(model, odds);
+  return v != null && v > 0;
+}
+
 export function valueLabel(v: number): ValueLabel {
   return v >= 3 ? "Good price" : v >= 0 ? "Small edge" : "Priced in";
 }
