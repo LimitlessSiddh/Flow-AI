@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { localDate } from "@flow/core";
 import { EspnSource, fetchJson, NhlSource, OddsApi } from "@flow/data";
 import { openDb } from "@flow/db";
-import { lastRun, type Config } from "@flow/engine";
+import { checkClaudeSignIn, lastRun, type Config } from "@flow/engine";
 import { status } from "./schedule.js";
 
 /** Checks each free source from this computer and prints what works. */
@@ -70,8 +70,11 @@ export async function doctor(cfg: Config) {
   } else {
     const bin = cfg.researchProvider === "claude" ? "claude" : "codex";
     const r = spawnSync(bin, ["--version"], { encoding: "utf8" });
-    if (r.status === 0) ok(`${bin} CLI: ${r.stdout.trim()}`);
-    else bad(`${bin} CLI not found. Install it and sign in, or set RESEARCH_PROVIDER=off`);
+    if (r.status !== 0) bad(`${bin} CLI not found. Install it and sign in, or set RESEARCH_PROVIDER=off`);
+    else {
+      ok(`${bin} CLI: ${r.stdout.trim()}`);
+      if (bin === "claude") await check("Claude Code sign-in", () => checkClaudeSignIn());
+    }
   }
 
   console.log("\nBackground jobs");
