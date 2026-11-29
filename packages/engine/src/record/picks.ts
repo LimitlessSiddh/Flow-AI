@@ -157,6 +157,8 @@ export async function logPick(
     if (input.kind === "total") {
       subject = `${game.away.code} @ ${game.home.code}`;
       side = input.side === "Under" ? "Under" : "Over";
+      // a period total ("1Q", "1H") keeps its period; grading leaves it for you (full-game score only)
+      stat = input.stat?.trim() || null;
     } else {
       subject = found.code;
       side = found.code;
