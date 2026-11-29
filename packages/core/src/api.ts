@@ -1,4 +1,5 @@
 import type { CalibrationBucket, Outcome, RecordStats, SampleStage, TuneResult } from "./record.js";
+import type { CalibrationRange, ModelChange, RoiRange, SegmentScore, TrustStage } from "./scorecard.js";
 import type { Tier, ValueLabel } from "./types.js";
 
 /** The API contract shared by the backend and the frontend. */
@@ -221,4 +222,40 @@ export interface PickInput {
   odds?: string | null;
   outcome?: Outcome | null;
   note?: string | null;
+}
+
+export type ScoreGroup = "league" | "kind" | "stat" | "tier" | "value";
+
+export interface ScorecardSegment {
+  /** stable id, e.g. "stat:NHL:shots" */
+  id: string;
+  group: ScoreGroup;
+  label: string;
+  /** small grey text after the label (the league for a prop stat, the range for a tier) */
+  sub: string | null;
+  /** the group's name inside a sentence, e.g. "NBA rebounds", "Mild plays" */
+  name: string;
+  score: SegmentScore;
+}
+
+export interface ScorecardReport {
+  view: RecordView;
+  from: string | null;
+  to: string;
+  league: string | null;
+  /** the model version shown; every row is stamped with one, so versions are never mixed */
+  version: string;
+  versions: { version: string; plays: number }[];
+  stake: number;
+  stage: TrustStage;
+  overall: SegmentScore;
+  /** overall.units x stake */
+  profit: number;
+  calibration: { buckets: CalibrationRange[]; n: number; accuracy: number | null };
+  closeWeeks: { week: string; n: number; beat: number; beatRate: number }[];
+  segments: ScorecardSegment[];
+  changes: ModelChange[];
+  tuning: TuneResult & { needed: number };
+  /** the overall ROI range, repeated for convenience */
+  range: RoiRange | null;
 }

@@ -10,6 +10,7 @@ import {
   exportCsv,
   getBoard,
   getRecord,
+  getScorecard,
   logPick,
   logFinalList,
   pickFromPlay,
@@ -252,6 +253,21 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
   };
 
   app.get("/api/record", async (req) => getRecord(db, recordQuery(req.query)));
+
+  const ScorecardQ = RecordQ.extend({
+    view: z.enum(["picks", "all"]).default("all"),
+    version: z.string().min(1).max(80).optional(),
+  });
+  app.get("/api/scorecard", async (req) => {
+    const q = ScorecardQ.parse(req.query);
+    return getScorecard(db, {
+      view: q.view,
+      from: q.from ?? null,
+      to: q.to ?? today(),
+      league: q.league ?? null,
+      version: q.version ?? null,
+    });
+  });
 
   app.get("/api/record.csv", async (req, reply) => {
     const q = recordQuery(req.query);

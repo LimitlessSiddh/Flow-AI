@@ -9,6 +9,7 @@ import { Filters } from "./components/Filters";
 import { GameRail } from "./components/GameRail";
 import { Header, type View } from "./components/Header";
 import { RecordPage } from "./components/record/RecordPage";
+import { ScorecardPage } from "./components/scorecard/ScorecardPage";
 import { StarredPage } from "./components/starred/StarredPage";
 import { PlayList } from "./components/PlayList";
 import { Toast, type ToastMsg } from "./components/Toast";
@@ -71,7 +72,7 @@ export function App() {
 
   const [view, setViewState] = useState<View>(() => {
     const v = load<string>("flow-view", "board");
-    return v === "record" || v === "starred" ? v : "board";
+    return v === "record" || v === "starred" || v === "scorecard" ? v : "board";
   });
   const setView = (v: View) => {
     setViewState(v);
@@ -269,6 +270,7 @@ export function App() {
         </div>
       )}
       {view === "record" && meta && <RecordPage meta={meta} fmt={fmt} toast={showToast} />}
+      {view === "scorecard" && meta && <ScorecardPage meta={meta} fmt={fmt} />}
       {view === "starred" &&
         (board && meta && date ? (
           <StarredPage

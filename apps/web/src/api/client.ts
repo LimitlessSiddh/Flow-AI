@@ -7,6 +7,7 @@ import type {
   PlayDetail,
   RecordReport,
   RecordView,
+  ScorecardReport,
   ScanStatus,
   StarStage,
 } from "@flow/core";
@@ -22,6 +23,10 @@ const recordQs = (p: RecordParams) =>
     ...(p.from ? { from: p.from } : {}),
     ...(p.league ? { league: p.league } : {}),
   }).toString();
+
+export interface ScorecardParams extends RecordParams {
+  version: string | null;
+}
 
 export interface PickPatch {
   odds?: string | null;
@@ -97,6 +102,10 @@ export const api = {
       body: json({ date }),
     }),
   record: (p: RecordParams) => req<RecordReport>(`/api/record?${recordQs(p)}`),
+  scorecard: (p: ScorecardParams) =>
+    req<ScorecardReport>(
+      `/api/scorecard?${recordQs(p)}${p.version ? `&version=${encodeURIComponent(p.version)}` : ""}`,
+    ),
   recordCsvUrl: (p: RecordParams) => `/api/record.csv?${recordQs(p)}`,
   pickPlay: (playId: string) => req<{ id: string }>("/api/picks", { method: "POST", body: json({ playId }) }),
   logPick: (b: PickInput) => req<{ id: string }>("/api/picks", { method: "POST", body: json(b) }),

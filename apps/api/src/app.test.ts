@@ -64,6 +64,20 @@ describe("api", () => {
     expect((await app.inject("/api/record?view=nope")).statusCode).toBe(400);
   });
 
+  it("serves an empty scorecard", async () => {
+    const r = await app.inject("/api/scorecard");
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({
+      view: "all",
+      stage: "too_early",
+      overall: { plays: 0, verdict: "too_few" },
+      segments: [],
+      changes: [],
+    });
+    expect((await app.inject("/api/scorecard?view=picks&league=NHL")).statusCode).toBe(200);
+    expect((await app.inject("/api/scorecard?from=yesterday")).statusCode).toBe(400);
+  });
+
   it("explains picks it can't log", async () => {
     const bad = await app.inject({ method: "POST", url: "/api/picks", payload: { date: "2026-11-27" } });
     expect(bad.statusCode).toBe(400);
