@@ -1,6 +1,12 @@
 import type { Board, PlaySummary } from "@flow/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type PlayStatePatch, type RecordParams, type ScorecardParams } from "../api/client";
+import {
+  api,
+  type PlayStatePatch,
+  type RecordParams,
+  type ScorecardParams,
+  type StarSnapshot,
+} from "../api/client";
 
 export const useMeta = () => useQuery({ queryKey: ["meta"], queryFn: api.meta, staleTime: 60_000 });
 
@@ -35,14 +41,17 @@ export function applyStatePatch(
   at = new Date().toISOString(),
 ): PlaySummary {
   const next = { ...p };
+  const active = p.saved && p.star?.stage !== "cut";
   if (patch.dismissed != null) next.dismissed = patch.dismissed;
   if (patch.saved === false) Object.assign(next, { saved: false, star: null });
-  if (patch.saved === true && !p.saved)
+  if (patch.saved === true && !active)
     Object.assign(next, { saved: true, star: { stage: "review", reason: null, at } });
   if (patch.stage && patch.stage !== next.star?.stage)
-    Object.assign(next, { saved: true, star: { stage: patch.stage, reason: null, at } });
+    Object.assign(next, { star: { stage: patch.stage, reason: null, at } });
   if (patch.cutReason !== undefined && next.star?.stage === "cut")
     next.star = { ...next.star, reason: patch.cutReason };
+  // scratched plays leave the star (and the badge) but stay on the Starred page
+  if (next.star) next.saved = next.star.stage !== "cut";
   return next;
 }
 
@@ -63,6 +72,20 @@ export function usePlayState() {
     onError: (_e, _v, ctx) => ctx?.before.forEach(([k, d]) => qc.setQueryData(k, d)),
     onSettled: inv,
   });
+}
+
+/** Scratch the rest, or clear the whole Starred page for a day. Resolves with what changed, for Undo. */
+export function useClearStarred() {
+  const inv = useInvalidate();
+  return useMutation({
+    mutationFn: (v: { date: string; scope: "rest" | "all" }) => api.clearStarred(v.date, v.scope),
+    onSettled: inv,
+  });
+}
+
+export function useRestoreStarred() {
+  const inv = useInvalidate();
+  return useMutation({ mutationFn: (prev: StarSnapshot[]) => api.restoreStarred(prev), onSettled: inv });
 }
 
 /** Save the day's final list to My Record. */

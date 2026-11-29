@@ -30,7 +30,9 @@ import {
   eq,
   games as gamesT,
   inArray,
+  isNotNull,
   leftOff,
+  or,
   picks as picksT,
   plays as playsT,
   prices as pricesT,
@@ -472,9 +474,11 @@ function saveBoard(
       .where(and(eq(playsT.date, date), eq(playsT.origin, "scan")))
       .all();
     const pinned = new Set([
+      // starred, scratched or legacy-tracked plays stay; a play you unstarred or dismissed can go
       ...tx
         .select({ id: userState.playId })
         .from(userState)
+        .where(or(eq(userState.saved, true), isNotNull(userState.stage), eq(userState.tracked, true)))
         .all()
         .map((r) => r.id),
       ...tx

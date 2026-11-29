@@ -48,6 +48,19 @@ describe("api", () => {
     expect(s.json().status).toBe("done");
   });
 
+  it("clears the Starred page and validates bulk requests", async () => {
+    const r = await app.inject({ method: "POST", url: "/api/starred/clear", payload: { scope: "all" } });
+    expect(r.json()).toEqual({ prev: [] });
+    const bad = await app.inject({
+      method: "POST",
+      url: "/api/starred/clear",
+      payload: { scope: "everything" },
+    });
+    expect(bad.statusCode).toBe(400);
+    const undo = await app.inject({ method: "POST", url: "/api/starred/restore", payload: { prev: [] } });
+    expect(undo.json()).toEqual({ ok: true });
+  });
+
   it("saves settings", async () => {
     await app.inject({ method: "PUT", url: "/api/settings", payload: { oddsFormat: "decimal" } });
     const m = await app.inject("/api/meta");

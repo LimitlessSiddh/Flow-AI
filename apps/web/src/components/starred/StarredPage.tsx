@@ -5,17 +5,19 @@ import {
   ClipboardCheck,
   Columns2,
   Copy,
+  Eraser,
   Link2,
   ListPlus,
+  ListX,
   Minus,
   Plus,
   RotateCcw,
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
-import { useLogFinalList, usePlayState } from "../../hooks/queries";
+import { useClearStarred, useLogFinalList, usePlayState, useRestoreStarred } from "../../hooks/queries";
 import { fmtDay, fmtOdds, fmtTime, fmtValue, hit, marketShort, pct0 } from "../../lib/format";
 import { load, save } from "../../lib/store";
 import { FormTape } from "../FormTape";
@@ -66,6 +68,14 @@ function gameLine(p: PlaySummary, g: BoardGame | undefined, tz: string) {
 const who = (p: PlaySummary, g: BoardGame | undefined) =>
   p.kind === "total" && g ? `${g.away.code} @ ${g.home.code}` : p.subject;
 
+/** Hit or miss once Flow has graded the play from the box score. Nothing before that. */
+export function Outcome({ p }: { p: PlaySummary }) {
+  const r = p.result;
+  if (!r || (r.won == null && !r.push)) return null;
+  const [cls, text] = r.push ? ["push", "Push"] : r.won ? ["hit", "Hit"] : ["miss", "Miss"];
+  return <span className={`outcome ${cls}`}>{text}</span>;
+}
+
 export function StarredPage({
   board,
   date,
@@ -88,13 +98,23 @@ export function StarredPage({
   onRecord: () => void;
 }) {
   const games = useMemo(() => new Map(board.games.map((g) => [g.id, g])), [board.games]);
-  const starred = board.plays.filter((p) => p.star);
-  const review = starred.filter((p) => p.star!.stage === "review");
-  const list = starred.filter((p) => p.star!.stage === "list").sort(byStaged);
-  const cut = starred.filter((p) => p.star!.stage === "cut").sort((a, b) => byStaged(b, a));
+  const onPage = board.plays.filter((p) => p.star);
+  const starred = onPage.filter((p) => p.saved);
+  const review = onPage.filter((p) => p.star!.stage === "review");
+  const list = onPage.filter((p) => p.star!.stage === "list").sort(byStaged);
+  const cut = onPage.filter((p) => p.star!.stage === "cut").sort((a, b) => byStaged(b, a));
 
   const state = usePlayState();
   const logM = useLogFinalList();
+  const clearM = useClearStarred();
+  const restoreM = useRestoreStarred();
+  /** "Clear all" asks once: the first press arms it for a few seconds. */
+  const [arming, setArming] = useState(false);
+  useEffect(() => {
+    if (!arming) return;
+    const t = window.setTimeout(() => setArming(false), 4000);
+    return () => clearTimeout(t);
+  }, [arming]);
   const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>(() =>
     load("flow-starred-sort", { k: "signal" as SortKey, dir: -1 as const }),
   );
@@ -122,7 +142,33 @@ export function StarredPage({
     state.mutate({ id: p.id, patch: { stage } });
     setPicked((x) => x.filter((id) => id !== p.id));
     setConfirming(false);
-    toast(text, () => state.mutate({ id: p.id, patch: { stage: prev.stage, cutReason: prev.reason } }));
+    // taking a saved play off the final list doesn't remove the pick; say so
+    const still =
+      prev.stage === "list" && stage !== "list" && p.pick ? " It's still saved in My record." : "";
+    toast(text + still, () =>
+      state.mutate({ id: p.id, patch: { stage: prev.stage, cutReason: prev.reason } }),
+    );
+  };
+  const bulk = (scope: "rest" | "all") => {
+    setArming(false);
+    setPicked([]);
+    setH2h(false);
+    setConfirming(false);
+    clearM.mutate(
+      { date, scope },
+      {
+        onSuccess: ({ prev }) => {
+          if (!prev.length) return;
+          const n = `${prev.length} ${prev.length === 1 ? "play" : "plays"}`;
+          const saved =
+            scope === "all" && list.some((p) => p.pick) ? " Picks you saved stay in My record." : "";
+          toast(scope === "rest" ? `Scratched ${n}.` : `Cleared ${n} from Starred.${saved}`, () =>
+            restoreM.mutate(prev),
+          );
+        },
+        onError: (e) => toast((e as Error).message),
+      },
+    );
   };
   const keep = (p: PlaySummary) => move(p, "list", `${p.subject} is on your final list.`);
   const scratch = (p: PlaySummary) => move(p, "cut", `Scratched ${p.subject}.`);
@@ -225,6 +271,28 @@ export function StarredPage({
                 `${review.length} ${review.length === 1 ? "play" : "plays"} · underline = best in column${list.length ? " · #n = same game as list play n" : ""}`}
             </span>
             <span className="sp" />
+            {review.length > 0 && (
+              <button
+                className="btn cut"
+                disabled={clearM.isPending}
+                onClick={() => bulk("rest")}
+                title="Scratch every play still in review. Flow still grades them."
+              >
+                <ListX className="ico" />
+                Scratch the rest
+              </button>
+            )}
+            {onPage.length > 0 && (
+              <button
+                className={`btn cut ${arming ? "armed" : ""}`}
+                disabled={clearM.isPending}
+                onClick={() => (arming ? bulk("all") : setArming(true))}
+                title="Take every play off the Starred page for this day. My record isn't touched."
+              >
+                <Eraser className="ico" />
+                {arming ? `Clear all ${onPage.length}?` : "Clear all"}
+              </button>
+            )}
             <button className="btn" disabled={picked.length < 2} onClick={() => setH2h(true)}>
               <Columns2 className="ico" />
               {picked.length >= 2
@@ -343,7 +411,7 @@ export function StarredPage({
                 ) : (
                   <tr>
                     <td colSpan={9} className="st-empty">
-                      {starred.length ? (
+                      {onPage.length ? (
                         <>
                           <b>All reviewed.</b>Every starred play is on your final list or scratched.
                         </>
@@ -374,7 +442,7 @@ export function StarredPage({
             >
               {cutsOpen ? <ChevronDown className="ico" /> : <ChevronRight className="ico" />}
               Scratched <span className="muted">({cut.length})</span>
-              <span className="muted end">Flow grades these too, so you'll see if your cuts were right.</span>
+              <span className="muted end">{cutVerdict(cut)}</span>
             </button>
             {cutsOpen &&
               (cut.length ? (
@@ -385,7 +453,10 @@ export function StarredPage({
                       <span className="who">
                         <PlayLogo p={p} game={g} size={32} />
                         <span className="wt">
-                          <span className="n">{who(p, g)}</span>
+                          <span className="nrow">
+                            <span className="n">{who(p, g)}</span>
+                            <Outcome p={p} />
+                          </span>
                           <span className="m">
                             {marketShort(p)} · {p.price ? fmtOdds(p.price.odds, fmt) : "est."} ·{" "}
                             {pct0(p.estimate)}
@@ -453,6 +524,14 @@ export function StarredPage({
       </div>
     </div>
   );
+}
+
+/** The Scratched header: a promise before games finish, a tally after. */
+function cutVerdict(cut: PlaySummary[]) {
+  const graded = cut.filter((p) => p.result && !p.result.push && p.result.won != null);
+  if (!graded.length) return "Flow grades these too, so you'll see if your cuts were right.";
+  const missed = graded.filter((p) => !p.result!.won).length;
+  return `Graded so far: ${missed} of your cuts missed, ${graded.length - missed} hit.`;
 }
 
 function SideBySide({
@@ -737,7 +816,10 @@ function FinalList({
               <li key={p.id}>
                 <PlayLogo p={p} game={g} size={24} />
                 <span className="wt">
-                  <span className="n">{who(p, g)}</span>
+                  <span className="nrow">
+                    <span className="n">{who(p, g)}</span>
+                    <Outcome p={p} />
+                  </span>
                   <span className="m">{marketShort(p)}</span>
                 </span>
                 <span className="r">

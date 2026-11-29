@@ -113,9 +113,9 @@ function summarize(
     seasonGames: p.seasonGames,
     quality: p.quality,
     origin: p.origin,
-    saved: state?.saved ?? false,
-    star: state?.saved
-      ? { stage: toStage(state.stage), reason: state.cutReason ?? null, at: state.stagedAt ?? null }
+    saved: isStarred(state),
+    star: onStarredPage(state)
+      ? { stage: toStage(state!.stage), reason: state!.cutReason ?? null, at: state!.stagedAt ?? null }
       : null,
     dismissed: state?.dismissed ?? false,
     pick: pick
@@ -257,11 +257,25 @@ export interface PlayStatePatch {
 }
 
 /**
- * Star, unstar, dismiss or move a play on the Starred page.
- * Starring puts a play in review. Unstarring clears its stage and reason.
- * A reason only sticks to scratched plays.
+ * A play is starred while it's in review or on your final list. Scratching takes the star off (the Board
+ * shows it empty and the badge stops counting it), but the play stays on the Starred page's Scratched
+ * group so you can see later whether the cut was right. Older rows saved scratched plays with saved=1;
+ * the stage wins.
  */
-export function setPlayState(db: Db, id: string, patch: PlayStatePatch, now = new Date()) {
+export const isStarred = (s: Pick<StateRow, "saved" | "stage"> | null | undefined) =>
+  !!s?.saved && s.stage !== "cut";
+/** In review, on the final list or scratched. */
+export const onStarredPage = (s: Pick<StateRow, "saved" | "stage"> | null | undefined) =>
+  !!s && (!!s.saved || s.stage === "cut");
+
+/**
+ * Star, unstar, dismiss or move a play on the Starred page.
+ * Starring puts a play in review, including a scratched one. Unstarring clears its stage and reason.
+ * Scratching unstars it but keeps it on the Starred page. A reason only sticks to scratched plays.
+ */
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+export function setPlayState(db: Db | Tx, id: string, patch: PlayStatePatch, now = new Date()) {
   const cur = db.select().from(userState).where(eq(userState.playId, id)).get();
   const at = now.toISOString();
   const next: StateRow = {
@@ -278,13 +292,60 @@ export function setPlayState(db: Db, id: string, patch: PlayStatePatch, now = ne
   if (patch.dismissed != null) next.dismissed = patch.dismissed;
   if (patch.saved === false)
     Object.assign(next, { saved: false, stage: null, cutReason: null, stagedAt: null });
-  if (patch.saved === true && !next.saved)
-    Object.assign(next, { saved: true, stage: "review", stagedAt: at });
+  if (patch.saved === true && !isStarred(next))
+    Object.assign(next, { saved: true, stage: "review", stagedAt: at, cutReason: null });
   if (patch.stage && patch.stage !== next.stage)
-    Object.assign(next, { saved: true, stage: patch.stage, stagedAt: at, cutReason: null });
+    Object.assign(next, { stage: patch.stage, stagedAt: at, cutReason: null });
   if (patch.cutReason !== undefined && next.stage === "cut") next.cutReason = patch.cutReason;
   if (next.stage !== "cut") next.cutReason = null;
+  if (next.stage) next.saved = next.stage !== "cut";
   db.insert(userState).values(next).onConflictDoUpdate({ target: userState.playId, set: next }).run();
+}
+
+/** Where a play sat on the Starred page, so a bulk change can be undone exactly. */
+export interface StarSnapshot {
+  id: string;
+  stage: StarStage;
+  reason: string | null;
+  at: string | null;
+}
+
+/**
+ * Bulk changes on the Starred page for one day.
+ * "rest" scratches every play still in review. "all" takes every play off the Starred page
+ * (review, final list and scratched). Picks already saved to My record are never touched.
+ * Returns what changed, for Undo.
+ */
+export function clearStarred(db: Db, date: string, scope: "rest" | "all", now = new Date()): StarSnapshot[] {
+  const rows = db
+    .select({ s: userState })
+    .from(userState)
+    .innerJoin(playsT, eq(playsT.id, userState.playId))
+    .where(eq(playsT.date, date))
+    .all()
+    .map((r) => r.s)
+    .filter((s) => onStarredPage(s) && (scope === "all" || toStage(s.stage) === "review"));
+  const prev = rows.map((s) => ({
+    id: s.playId,
+    stage: toStage(s.stage),
+    reason: s.cutReason ?? null,
+    at: s.stagedAt ?? null,
+  }));
+  db.transaction((tx) => {
+    for (const s of rows)
+      setPlayState(tx, s.playId, scope === "all" ? { saved: false } : { stage: "cut" }, now);
+  });
+  return prev;
+}
+
+/** Undo a bulk change: put each play back exactly where it was, keeping its place on the final list. */
+export function restoreStarred(db: Db, prev: StarSnapshot[], now = new Date()) {
+  db.transaction((tx) => {
+    for (const p of prev) {
+      setPlayState(tx, p.id, { stage: p.stage, cutReason: p.reason }, now);
+      tx.update(userState).set({ stagedAt: p.at }).where(eq(userState.playId, p.id)).run();
+    }
+  });
 }
 
 /** Save the price you see in your Betway app. Bet value uses it from now on. */

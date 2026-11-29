@@ -62,6 +62,14 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 
 const json = (b: unknown) => JSON.stringify(b);
 
+/** Where a play sat on the Starred page before a bulk change, for Undo. */
+export interface StarSnapshot {
+  id: string;
+  stage: StarStage;
+  reason: string | null;
+  at: string | null;
+}
+
 /** Star, unstar, dismiss, or move a starred play between review, the final list and scratched. */
 export type PlayStatePatch = Partial<{
   saved: boolean;
@@ -114,6 +122,10 @@ export const api = {
   deletePick: (id: string) => req<{ ok: true }>(`/api/picks/${encodeURIComponent(id)}`, { method: "DELETE" }),
   logFinalList: (date: string) =>
     req<{ logged: number; picks: string[] }>("/api/starred/log", { method: "POST", body: json({ date }) }),
+  clearStarred: (date: string, scope: "rest" | "all") =>
+    req<{ prev: StarSnapshot[] }>("/api/starred/clear", { method: "POST", body: json({ date, scope }) }),
+  restoreStarred: (prev: StarSnapshot[]) =>
+    req<{ ok: true }>("/api/starred/restore", { method: "POST", body: json({ prev }) }),
   saveSettings: (s: Partial<{ oddsFormat: "american" | "decimal"; theme: string; listGoal: number }>) =>
     req<{ ok: true }>("/api/settings", { method: "PUT", body: json(s) }),
 };

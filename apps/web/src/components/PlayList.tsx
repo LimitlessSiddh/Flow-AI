@@ -72,12 +72,6 @@ function Row({
           <span className="flag on">On final list</span>
         </>
       )}
-      {p.star?.stage === "cut" && (
-        <>
-          {" · "}
-          <span className="flag cut">Scratched</span>
-        </>
-      )}
     </>
   );
   const t = p.tier?.toLowerCase() ?? "mild";
