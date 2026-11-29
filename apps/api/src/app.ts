@@ -27,6 +27,8 @@ import {
   settleDate,
   setManualPrice,
   setPlayState,
+  clearStarred,
+  restoreStarred,
   snapshotDate,
   updatePick,
   type Config,
@@ -289,6 +291,34 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
   app.post("/api/starred/log", async (req) => {
     const { date = today() } = DateQ.parse(req.body ?? {});
     return logFinalList(db, date, o, deps.now());
+  });
+
+  // Starred: scratch everything left in review ("rest"), or take every play off the page ("all").
+  app.post("/api/starred/clear", async (req) => {
+    const b = z
+      .object({ date: z.string().refine(isIsoDate).optional(), scope: z.enum(["rest", "all"]) })
+      .parse(req.body ?? {});
+    return { prev: clearStarred(db, b.date ?? today(), b.scope, deps.now()) };
+  });
+
+  // Undo for /api/starred/clear.
+  app.post("/api/starred/restore", async (req) => {
+    const b = z
+      .object({
+        prev: z
+          .array(
+            z.object({
+              id: z.string().min(1),
+              stage: z.enum(["review", "list", "cut"]),
+              reason: z.string().trim().max(40).nullable(),
+              at: z.string().nullable(),
+            }),
+          )
+          .max(2000),
+      })
+      .parse(req.body);
+    restoreStarred(db, b.prev, deps.now());
+    return { ok: true };
   });
 
   app.patch<{ Params: { id: string } }>("/api/picks/:id", async (req) =>

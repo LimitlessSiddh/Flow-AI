@@ -158,13 +158,15 @@ export function App() {
   const toggleStar = useCallback(
     (p: PlaySummary) => {
       const prev = p.star;
+      const back = prev ? { stage: prev.stage, cutReason: prev.reason } : { saved: false };
       state.mutate({ id: p.id, patch: { saved: !p.saved } });
       if (p.saved)
-        showToast(`Unstarred ${p.subject}.`, () =>
-          state.mutate({
-            id: p.id,
-            patch: prev ? { stage: prev.stage, cutReason: prev.reason } : { saved: true },
-          }),
+        showToast(`Unstarred ${p.subject}.${p.pick ? " It's still saved in My record." : ""}`, () =>
+          state.mutate({ id: p.id, patch: back }),
+        );
+      else if (prev?.stage === "cut")
+        showToast(`Starred ${p.subject} again. It's back in review.`, () =>
+          state.mutate({ id: p.id, patch: back }),
         );
       else showToast(`Starred ${p.subject}. Compare it on the Starred page.`);
     },
