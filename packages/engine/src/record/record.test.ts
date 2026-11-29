@@ -303,6 +303,23 @@ describe("My Record", () => {
     expect(r.errors).toHaveLength(2);
     expect(r.errors[0]).toContain("Knicks");
   });
+
+  it("logs a second line on the same market as its own pick, and a repeat as no copy", async () => {
+    const h = harness();
+    const bet = (line: number, odds: string) =>
+      logPick(
+        h.db,
+        h.deps.sources,
+        { date: DATE, league: "NBA", kind: "prop", subject: "Marcus Hale", stat: "points", side: "Over", line, odds },
+        o,
+      );
+    const a = await bet(8.5, "1.90");
+    const b = await bet(12.5, "2.40");
+    expect(b.id).not.toBe(a.id);
+    expect((await bet(8.5, "1.95")).id).toBe(a.id);
+    const rows = h.db.select().from(picksT).all();
+    expect(rows.map((p) => [p.line, p.odds]).sort()).toEqual([[12.5, 140], [8.5, -105]].sort());
+  });
 });
 
 describe("Starred", () => {

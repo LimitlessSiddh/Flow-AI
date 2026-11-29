@@ -175,7 +175,16 @@ export async function logPick(
     side,
   });
   const play = db.select().from(playsT).where(eq(playsT.id, id)).get();
-  const existing = db.select().from(picksT).where(eq(picksT.playId, id)).get();
+  // The same bet (market, side and line) logged again updates that pick instead of adding a copy.
+  // Another line on the same market is a second pick; only one pick can link to Flow's play.
+  const existing = db
+    .select()
+    .from(picksT)
+    .where(and(eq(picksT.date, input.date), eq(picksT.league, league), eq(picksT.kind, input.kind)))
+    .all()
+    .find((p) => p.subject === subject && p.side === side && p.stat === stat && p.line === line);
+  const linked = db.select({ id: picksT.id }).from(picksT).where(eq(picksT.playId, id)).get();
+  const linkPlay = play && (!linked || linked.id === existing?.id);
   // No price typed: keep the one already logged, else the price Flow had for the same line.
   let price: { odds: number; book: string } | null = odds != null ? { odds, book: "betway" } : null;
   if (!price && existing?.odds != null) price = { odds: existing.odds, book: existing.book ?? "betway" };
@@ -189,7 +198,7 @@ export async function logPick(
     : { outcome: null, gradedBy: null, gradedAt: null, resultValue: null };
   const row: NewPick = {
     id: existing?.id ?? randomUUID(),
-    playId: play ? id : null,
+    playId: linkPlay ? id : null,
     date: input.date,
     league,
     gameId: game.id,
@@ -203,7 +212,7 @@ export async function logPick(
     line,
     odds: price?.odds ?? null,
     book: price?.book ?? null,
-    ...flowNumbers(play, line, price?.odds ?? null),
+    ...flowNumbers(linkPlay ? play : undefined, line, price?.odds ?? null),
     source: existing?.source ?? source,
     note: input.note?.trim() || null,
     ...graded,
