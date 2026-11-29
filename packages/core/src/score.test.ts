@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { summarizeForm } from "./form.js";
 import {
+  beatsPrice,
   betValue,
   blendSignal,
   flowSignal,
@@ -124,5 +125,17 @@ describe("watchReasons", () => {
     const f = summarizeForm(log([30, 31, 29, 28]), 26.5);
     const r = watchReasons({ form: f, priceAgeMinutes: 300, sourceCount: 0 });
     expect(r).toHaveLength(3);
+  });
+});
+
+describe("beatsPrice", () => {
+  it("shows a long shot when Flow's chance beats the price", () => {
+    expect(beatsPrice(0.4, 250)).toBe(true); // +250 needs 28.6%
+    expect(beatsPrice(0.4, -110)).toBe(false); // -110 needs 52.4%
+  });
+  it("needs a price and a real chance", () => {
+    expect(beatsPrice(0.4, null)).toBe(false);
+    expect(beatsPrice(null, 250)).toBe(false);
+    expect(beatsPrice(0.15, 900)).toBe(false); // under the 20% floor, even at +900
   });
 });

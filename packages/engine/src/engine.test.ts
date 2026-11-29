@@ -269,6 +269,74 @@ describe("scan → board → price → settle", () => {
   });
 });
 
+describe("anytime touchdown props", () => {
+  const BUF: TeamRef = { code: "BUF", name: "Buffalo Bills", sourceId: "2" };
+  const MIA: TeamRef = { code: "MIA", name: "Miami Dolphins", sourceId: "15" };
+  const nfl: Game = {
+    id: "nfl-2026-11-29-buf-mia",
+    league: "NFL",
+    date: DATE,
+    startTime: "2026-11-29T18:00:00Z",
+    status: "scheduled",
+    home: MIA,
+    away: BUF,
+    sourceId: "espn:2",
+  };
+  // Both scored in 4 of 11 games: a hit rate the Signal cutoff alone would hide.
+  const tds = [1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0];
+  const wr = (name: string, team: string, id: string): Player => ({
+    id,
+    name,
+    team,
+    league: "NFL",
+    position: "WR",
+  });
+  const cheap = wr("Kai Rivers", "BUF", "espn:30");
+  const pricey = wr("Theo Banks", "MIA", "espn:31");
+  const log: PlayerGame[] = tds.map((v, i) => ({
+    date: `2026-09-${String(i + 1).padStart(2, "0")}`,
+    stats: { anytimeTd: v, recYds: 40, receptions: 4 },
+  }));
+  const td = (player: string, odds: number): Quote => ({
+    book: "betmgm_ca_on",
+    bookTitle: "BetMGM",
+    gameId: nfl.id,
+    kind: "prop",
+    stat: "anytimeTd",
+    player,
+    side: "Over",
+    line: 0.5,
+    odds,
+    retrievedAt: new Date().toISOString(),
+  });
+  const src: LeagueSource = {
+    league: "NFL",
+    games: async () => [nfl],
+    teamResults: async () => [],
+    roster: async (t) => (t.code === "BUF" ? [cheap] : [pricey]),
+    playerLog: async () => log,
+  };
+
+  it("shows a priced TD play when the price beats Flow's chance, even under the Signal cutoff", async () => {
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, {
+      sources: { NBA: { ...empty, league: "NBA" }, NFL: src, NHL: empty },
+      odds: null,
+      espnLines: async (lg) => (lg === "NFL" ? [td(cheap.name, 260), td(pricey.name, -150)] : []),
+      research,
+      now: () => new Date(),
+    });
+    const plays = getBoard(db, DATE, o).plays.filter((p) => p.stat === "anytimeTd");
+    const kai = plays.find((p) => p.subject === cheap.name)!;
+    expect(kai).toBeDefined();
+    expect(kai.signal!).toBeLessThan(55);
+    expect(kai.lineSource).toBe("book");
+    expect(kai.value!).toBeGreaterThan(0);
+    // -150 needs 60%, more than Flow's chance, so it stays off the board
+    expect(plays.find((p) => p.subject === pricey.name)).toBeUndefined();
+  });
+});
+
 describe("research parsing", () => {
   it("trims long text instead of rejecting the whole result", async () => {
     const { ResearchResult } = await import("./research/types.js");

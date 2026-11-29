@@ -1,8 +1,10 @@
 import {
+  beatsPrice,
   betValue,
   daysUntilReset,
   evidenceQuality,
   formatOdds,
+  impliedFromAmerican,
   LEAGUES,
   propCreditBudget,
   tier,
@@ -85,11 +87,14 @@ export function defaultDeps(cfg: Config): ScanDeps {
 /** Props asked for per game when spending Odds API credits. One credit each. */
 export const DEFAULT_PROP_STATS: Record<League, StatKey[]> = {
   NBA: ["points"],
-  NFL: ["recYds", "rushYds"],
+  NFL: ["recYds", "rushYds", "anytimeTd"],
   NHL: ["shots"],
 };
 
 export const MIN_SIGNAL_TO_SHOW = 55;
+
+/** Props judged on price instead of the Signal cutoff when a book prices them (see beatsPrice). */
+export const PRICE_SHOW_STATS: StatKey[] = ["anytimeTd"];
 
 type Step = (text: string, level?: "info" | "warn" | "error") => void;
 
@@ -223,7 +228,9 @@ export async function runScan(
         skipped.push({ market: describe(options[0].m), reason: "Too few games this season to judge." });
     });
 
-    const shown = evaluated.filter((e) => e.s.signal! >= MIN_SIGNAL_TO_SHOW);
+    const shown = evaluated.filter(
+      (e) => e.s.signal! >= MIN_SIGNAL_TO_SHOW || showsOnPrice(e.m, e.s, e.q, bookOrder),
+    );
     const weak = evaluated.length - shown.length;
     if (weak)
       skipped.push({
@@ -347,6 +354,19 @@ async function propQuotes(
     `Spent ${spent} of this scan's ${budget}-credit share on props (${odds.credits.remaining ?? "?"} left this month)`,
   );
   return out;
+}
+
+/** A priced long-shot prop (anytime TD) whose best price, at your highest-ranked book, is beaten by Flow's chance. */
+export function showsOnPrice(m: Market, s: Scored, q: Quote[], bookOrder: string[]): boolean {
+  if (m.kind !== "prop" || !m.stat || !PRICE_SHOW_STATS.includes(m.stat) || !q.length) return false;
+  const rank = (b: string) => {
+    const i = bookOrder.indexOf(b);
+    return i >= 0 ? i : 100;
+  };
+  const best = [...q].sort(
+    (a, b) => rank(a.book) - rank(b.book) || impliedFromAmerican(a.odds) - impliedFromAmerican(b.odds),
+  )[0]!;
+  return beatsPrice(s.model, best.odds);
 }
 
 interface Option {
