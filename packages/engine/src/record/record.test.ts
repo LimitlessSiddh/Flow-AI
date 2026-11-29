@@ -310,7 +310,16 @@ describe("My Record", () => {
       logPick(
         h.db,
         h.deps.sources,
-        { date: DATE, league: "NBA", kind: "prop", subject: "Marcus Hale", stat: "points", side: "Over", line, odds },
+        {
+          date: DATE,
+          league: "NBA",
+          kind: "prop",
+          subject: "Marcus Hale",
+          stat: "points",
+          side: "Over",
+          line,
+          odds,
+        },
         o,
       );
     const a = await bet(8.5, "1.90");
@@ -318,7 +327,12 @@ describe("My Record", () => {
     expect(b.id).not.toBe(a.id);
     expect((await bet(8.5, "1.95")).id).toBe(a.id);
     const rows = h.db.select().from(picksT).all();
-    expect(rows.map((p) => [p.line, p.odds]).sort()).toEqual([[12.5, 140], [8.5, -105]].sort());
+    expect(rows.map((p) => [p.line, p.odds]).sort()).toEqual(
+      [
+        [12.5, 140],
+        [8.5, -105],
+      ].sort(),
+    );
   });
 });
 
