@@ -186,7 +186,7 @@ function resultResolver(db: Db, sources: Record<League, LeagueSource>, date: str
       const home = m.side === g.home.code;
       return home ? g.homeScore - g.awayScore : g.awayScore - g.homeScore;
     }
-    if (m.kind === "total") return g.homeScore + g.awayScore;
+    if (m.kind === "total") return m.stat ? undefined : g.homeScore + g.awayScore; // period totals: grade by hand
     if (m.kind !== "prop" || !m.stat) return undefined;
 
     const src = sources[m.league as League];
