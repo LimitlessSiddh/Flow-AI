@@ -1,6 +1,6 @@
 import type { Board, PlaySummary } from "@flow/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type PlayStatePatch, type RecordParams } from "../api/client";
+import { api, type PlayStatePatch, type RecordParams, type ScorecardParams } from "../api/client";
 
 export const useMeta = () => useQuery({ queryKey: ["meta"], queryFn: api.meta, staleTime: 60_000 });
 
@@ -94,3 +94,10 @@ export function useTogglePick() {
     onSuccess: inv,
   });
 }
+
+export const useScorecard = (p: ScorecardParams) =>
+  useQuery({
+    queryKey: ["record", "scorecard", p],
+    queryFn: () => api.scorecard(p),
+    refetchInterval: 300_000,
+  });
