@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { openDb, picks as picksT, playHistory, userState, eq, type GameRow } from "@flow/db";
+import { openDb, picks as picksT, playHistory, plays as playsT, userState, eq, type GameRow } from "@flow/db";
 import type { Game, LeagueSource, Player, PlayerGame, Quote, TeamGameResult, TeamRef } from "@flow/data";
 import { loadConfig } from "../config.js";
-import { getBoard, setManualPrice, setPlayState } from "../board.js";
+import { clearStarred, getBoard, restoreStarred, setManualPrice, setPlayState } from "../board.js";
 import { runScan, type ScanDeps } from "../scan.js";
 import { settleDate } from "../settle.js";
 import { captureCloses } from "./close.js";
@@ -317,8 +317,9 @@ describe("Starred", () => {
     expect(star(b!.id).star).toBeNull();
 
     // scratch a with a reason; a reason doesn't stick outside scratched, and restoring clears it
+    // scratching takes the star off (Board, badge) but keeps it on the Starred page
     setPlayState(h.db, a!.id, { stage: "cut", cutReason: "Too risky" });
-    expect(star(a!.id)).toMatchObject({ saved: true, star: { stage: "cut", reason: "Too risky" } });
+    expect(star(a!.id)).toMatchObject({ saved: false, star: { stage: "cut", reason: "Too risky" } });
     setPlayState(h.db, a!.id, { stage: "review" });
     expect(star(a!.id).star).toMatchObject({ stage: "review", reason: null });
     setPlayState(h.db, a!.id, { cutReason: "Gut call" });
@@ -344,5 +345,99 @@ describe("Starred", () => {
     setPlayState(h.db, a!.id, { saved: false });
     expect(star(a!.id)).toMatchObject({ saved: false, star: null });
     expect(h.db.select().from(userState).where(eq(userState.playId, a!.id)).get()?.stage).toBeNull();
+  });
+
+  it("starring a scratched play puts it back in review instead of wiping it", async () => {
+    const h = harness();
+    await runScan(h.db, cfg, DATE, h.deps, { research: false });
+    const [a] = getBoard(h.db, DATE, o).plays;
+    const get = () => getBoard(h.db, DATE, o).plays.find((p) => p.id === a!.id)!;
+    setPlayState(h.db, a!.id, { stage: "cut", cutReason: "Bad price" });
+    expect(get()).toMatchObject({ saved: false, star: { stage: "cut" } });
+    setPlayState(h.db, a!.id, { saved: true });
+    expect(get()).toMatchObject({ saved: true, star: { stage: "review", reason: null } });
+  });
+
+  it("reads scratched rows saved by the old version as not starred", async () => {
+    const h = harness();
+    await runScan(h.db, cfg, DATE, h.deps, { research: false });
+    const [a] = getBoard(h.db, DATE, o).plays;
+    h.db.insert(userState).values({ playId: a!.id, saved: true, stage: "cut" }).run();
+    const p = getBoard(h.db, DATE, o).plays.find((x) => x.id === a!.id)!;
+    expect(p).toMatchObject({ saved: false, star: { stage: "cut" } });
+    // the badge counts only starred plays
+    expect(getBoard(h.db, DATE, o).plays.filter((x) => x.saved)).toHaveLength(0);
+  });
+
+  it("scratches the rest, clears all, and undoes both exactly", async () => {
+    const h = harness();
+    await runScan(h.db, cfg, DATE, h.deps, { research: false });
+    const [a, b] = getBoard(h.db, DATE, o).plays;
+    const stages = () =>
+      Object.fromEntries(
+        getBoard(h.db, DATE, o)
+          .plays.filter((p) => p.star)
+          .map((p) => [
+            p.id,
+            { saved: p.saved, stage: p.star!.stage, reason: p.star!.reason, at: p.star!.at },
+          ]),
+      );
+    setPlayState(h.db, a!.id, { stage: "list" }, new Date("2026-11-27T17:01:00Z"));
+    setPlayState(h.db, b!.id, { saved: true }, new Date("2026-11-27T17:02:00Z"));
+    logFinalList(h.db, DATE, o, h.clock.now);
+    const before = stages();
+
+    // scratch the rest: only the play in review moves
+    const rest = clearStarred(h.db, DATE, "rest");
+    expect(rest.map((r) => r.id)).toEqual([b!.id]);
+    expect(stages()[b!.id]).toMatchObject({ saved: false, stage: "cut" });
+    expect(stages()[a!.id]).toMatchObject({ saved: true, stage: "list" });
+    restoreStarred(h.db, rest);
+    expect(stages()).toEqual(before);
+
+    // clear all takes scratched and kept plays off too, and undo puts back reasons and list order
+    setPlayState(h.db, b!.id, { stage: "cut", cutReason: "Gut call" }, new Date("2026-11-27T17:03:00Z"));
+    const mid = stages();
+    const all = clearStarred(h.db, DATE, "all");
+    expect(all).toHaveLength(2);
+    expect(getBoard(h.db, DATE, o).plays.filter((p) => p.star || p.saved)).toHaveLength(0);
+    // My record keeps the pick you saved
+    expect(
+      h.db
+        .select()
+        .from(picksT)
+        .all()
+        .map((p) => p.playId),
+    ).toEqual([a!.id]);
+    restoreStarred(h.db, all);
+    expect(stages()).toEqual(mid);
+
+    // other days are untouched
+    expect(clearStarred(h.db, "2026-11-01", "all")).toEqual([]);
+  });
+
+  it("a rescan drops plays you unstarred but keeps starred and scratched ones", async () => {
+    const h = harness();
+    await runScan(h.db, cfg, DATE, h.deps, { research: false });
+    const base = h.db.select().from(playsT).all()[0]!;
+    // plays an earlier scan listed that this scan won't bring back
+    for (const id of ["gone-unstarred", "gone-starred", "gone-cut", "gone-untouched"])
+      h.db
+        .insert(playsT)
+        .values({ ...base, id })
+        .run();
+    setPlayState(h.db, "gone-unstarred", { saved: true });
+    setPlayState(h.db, "gone-unstarred", { saved: false });
+    setPlayState(h.db, "gone-starred", { saved: true });
+    setPlayState(h.db, "gone-cut", { stage: "cut" });
+    await runScan(h.db, cfg, DATE, h.deps, { research: false });
+    const left = new Set(
+      h.db
+        .select({ id: playsT.id })
+        .from(playsT)
+        .all()
+        .map((r) => r.id),
+    );
+    expect([...left].filter((id) => id.startsWith("gone-")).sort()).toEqual(["gone-cut", "gone-starred"]);
   });
 });

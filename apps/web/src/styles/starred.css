@@ -107,10 +107,6 @@
 .flag.on {
   color: var(--accent);
 }
-.flag.cut {
-  color: var(--muted);
-  text-decoration: line-through;
-}
 
 /* ---------- shared bits ---------- */
 .sr-only {
@@ -1030,4 +1026,29 @@ ol.fl .r span {
   .h2h-top .muted {
     display: none;
   }
+}
+
+/* ---------- bulk actions + graded outcomes ---------- */
+.starred .btn.cut.armed {
+  color: var(--neg);
+  border-color: var(--neg);
+}
+.outcome {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 18px;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid currentColor;
+  text-decoration: none;
+}
+.outcome.hit {
+  color: var(--pos);
+}
+.outcome.miss {
+  color: var(--neg);
+}
+.outcome.push {
+  color: var(--muted);
 }
