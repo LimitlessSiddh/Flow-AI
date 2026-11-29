@@ -39,9 +39,30 @@ function run(
     child.on("close", (code) => {
       clearTimeout(timer);
       if (code === 0) resolve(out);
-      else reject(new Error(`${cmd} exited with ${code}: ${err.slice(0, 300)}`));
+      else reject(new Error(explainFailure(cmd, code, out, err)));
     });
   });
+}
+
+/**
+ * A plain reason for a failed research run. Claude Code with --output-format json puts its error in the
+ * `result` field on stdout and leaves stderr empty, so stderr alone said nothing useful.
+ */
+export function explainFailure(cmd: string, code: number | null, stdout: string, stderr: string): string {
+  let detail = stderr.trim();
+  try {
+    const env = JSON.parse(stdout) as { result?: unknown };
+    if (typeof env.result === "string" && env.result.trim()) detail = env.result.trim();
+  } catch {
+    if (!detail) detail = stdout.trim();
+  }
+  const name = cmd === "claude" ? "Claude Code" : "Codex";
+  if (/authenticat|oauth|log ?in|not logged|unauthori[sz]ed|\b401\b/i.test(detail))
+    return `${name} is signed out. Open Terminal, run ${cmd}, then sign in (${cmd === "claude" ? "/login" : "codex login"})`;
+  if (/usage limit|rate limit|limit reached|quota/i.test(detail))
+    return `${name} hit your plan's usage limit. Research works again once it resets`;
+  if (code === null) return `${name} took too long and was stopped`;
+  return `${name} failed (exit ${code})${detail ? `: ${detail.slice(0, 300)}` : ""}`;
 }
 
 export class ClaudeCodeProvider implements ResearchProvider {
@@ -56,7 +77,7 @@ export class ClaudeCodeProvider implements ResearchProvider {
     );
     const envelope = JSON.parse(out) as { result?: string; is_error?: boolean };
     if (envelope.is_error || typeof envelope.result !== "string")
-      throw new Error("Claude Code returned an error");
+      throw new Error(explainFailure("claude", 1, out, ""));
     return ResearchResult.parse(extractJson(envelope.result));
   }
 }
@@ -87,6 +108,14 @@ export class CodexProvider implements ResearchProvider {
       await rm(dir, { recursive: true, force: true });
     }
   }
+}
+
+/** Quick sign-in check for `pnpm health`: one tiny prompt, no tools. */
+export async function checkClaudeSignIn(timeoutMs = 60_000): Promise<string> {
+  const out = await run("claude", ["-p", "Reply with the word ok", "--output-format", "json"], { timeoutMs });
+  const env = JSON.parse(out) as { is_error?: boolean };
+  if (env.is_error) throw new Error(explainFailure("claude", 1, out, ""));
+  return "signed in";
 }
 
 export function makeProvider(name: "claude" | "codex" | "off"): ResearchProvider | null {
