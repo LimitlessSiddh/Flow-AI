@@ -7,6 +7,7 @@ import {
   profitUnits,
   recordStats,
   sampleStage,
+  signalBuckets,
   STAKE_DOLLARS,
   tier,
   valueLabel,
@@ -144,6 +145,7 @@ export function getRecord(db: Db, q: RecordQuery): RecordReport {
         return { date, stats: s, profit: dollars(s.units) };
       }),
     calibration: calibration(entries),
+    bySignal: signalBuckets(entries),
     tuning: { ...tuning(db, q), needed: MIN_SAMPLES_TO_TUNE },
     picks,
   };

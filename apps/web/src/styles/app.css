@@ -640,7 +640,7 @@ h3 .aside.neg {
 }
 .calib li {
   display: grid;
-  grid-template-columns: 84px 1fr 72px;
+  grid-template-columns: 84px 1fr 104px;
   align-items: center;
   gap: 12px;
   height: 34px;
@@ -657,6 +657,21 @@ h3 .aside.neg {
   text-align: right;
   color: var(--fg);
   font-weight: 600;
+}
+.calib .c-n {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* Hit chart header: title left, Chance / Signal switch right, same baseline. */
+.hit-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 4px;
+}
+.hit-h h3 {
+  margin: 0;
 }
 .c-track {
   position: relative;
@@ -712,4 +727,8 @@ h3 .aside.neg {
   .top .views button {
     padding: 5px 9px;
   }
+}
+.tabs.sm button {
+  padding: 3px 10px;
+  font-size: 12.5px;
 }

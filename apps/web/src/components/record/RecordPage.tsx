@@ -8,6 +8,7 @@ import {
   type RecordSplit,
   type RecordStats,
   type RecordView,
+  type SignalBucket,
   STAKE_DOLLARS,
 } from "@flow/core";
 import { ChevronRight, CircleAlert, Download, Eye, Plus } from "lucide-react";
@@ -178,9 +179,7 @@ function Report({
 
       <div className="rec-pair">
         <section className="rec-panel">
-          <h3>Are Flow's chances honest?</h3>
-          <p className="exp">The bar is how often plays hit. The tick is the chance Flow gave them.</p>
-          <Calibration buckets={r.calibration.buckets} />
+          <HitChart r={r} />
         </section>
         <section className="rec-panel">
           <ProfitByDay days={r.byDay} total={r.profit} unit={unit} />
@@ -247,6 +246,90 @@ function Stat({ label, big, sub, tone }: { label: string; big: string; sub: stri
   );
 }
 
+type HitView = "chance" | "signal";
+
+/** One chart, two ways to group the same plays: by Flow's chance, or by Flow Signal. */
+function HitChart({ r }: { r: RecordReport }) {
+  const [view, setView] = useState<HitView>(() => load<HitView>("flow-record-hits", "chance"));
+  const pick = (v: HitView) => {
+    setView(v);
+    save("flow-record-hits", v);
+  };
+  return (
+    <>
+      <div className="hit-h">
+        <h3>{view === "chance" ? "Are Flow's chances honest?" : "Does a higher Flow Signal hit more?"}</h3>
+        <div className="tabs sm" role="group" aria-label="Group plays by">
+          <button aria-pressed={view === "chance"} onClick={() => pick("chance")}>
+            Chance
+          </button>
+          <button aria-pressed={view === "signal"} onClick={() => pick("signal")}>
+            Signal
+          </button>
+        </div>
+      </div>
+      <p className="exp">
+        {view === "chance"
+          ? "The bar is how often plays hit. The tick is the chance Flow gave them."
+          : "The bar is how often plays hit. The tick is the hit rate needed to make money at their prices."}
+      </p>
+      {view === "chance" ? (
+        <Calibration buckets={r.calibration.buckets} />
+      ) : (
+        <SignalHits buckets={r.bySignal.buckets} />
+      )}
+    </>
+  );
+}
+
+/** "7 of 8 · 88%" */
+const hitText = (hits: number, n: number) => (n ? `${hits} of ${n} · ${pct0(hits / n)}` : "—");
+
+function SignalHits({ buckets }: { buckets: SignalBucket[] }) {
+  // Under 55 is off the board, so that row only shows when it has plays.
+  const shown = buckets.filter((b) => b.from > 0 || b.n > 0);
+  return (
+    <div className="calib">
+      <div className="legend">
+        <span>
+          <i style={{ background: "var(--accent)" }} />
+          Hit rate
+        </span>
+        <span>
+          <i style={{ background: "var(--fg)", width: 2, height: 10 }} />
+          Needed to profit
+        </span>
+      </div>
+      <ul>
+        {shown.map((b) => {
+          const label = b.from === 0 ? "Under 55" : b.to > 100 ? `${b.from}+` : `${b.from}–${b.to - 1}`;
+          const tip = b.n
+            ? [
+                `${b.hits} of ${b.n} hit (${pct0(b.actual)}).`,
+                b.breakEven != null
+                  ? `At their prices they needed ${pct0(b.breakEven)}${b.priced < b.n ? ` (from ${b.priced} with a price)` : ""}.`
+                  : "None had a price, so there's no break-even.",
+                b.predicted != null ? `Flow's chance was ${pct0(b.predicted)}.` : "",
+              ]
+                .filter(Boolean)
+                .join(" ")
+            : "No plays in this range yet.";
+          return (
+            <li key={b.from} title={tip}>
+              <span className="c-l">{label}</span>
+              <span className="c-track" aria-hidden="true">
+                {b.n > 0 && <i className="c-bar" style={{ width: `${(b.actual ?? 0) * 100}%` }} />}
+                {b.breakEven != null && <i className="c-tick" style={{ left: `${b.breakEven * 100}%` }} />}
+              </span>
+              <span className="c-n">{hitText(b.hits, b.n)}</span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
 function Calibration({ buckets }: { buckets: CalibrationBucket[] }) {
   return (
     <div className="calib">
@@ -273,7 +356,7 @@ function Calibration({ buckets }: { buckets: CalibrationBucket[] }) {
                 {b.n > 0 && <i className="c-bar" style={{ width: `${(b.actual ?? 0) * 100}%` }} />}
                 {b.predicted != null && <i className="c-tick" style={{ left: `${b.predicted * 100}%` }} />}
               </span>
-              <span className="c-n">{b.n ? `${pct0(b.actual)} of ${b.n}` : "—"}</span>
+              <span className="c-n">{hitText(Math.round((b.actual ?? 0) * b.n), b.n)}</span>
             </li>
           );
         })}

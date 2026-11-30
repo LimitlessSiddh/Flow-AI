@@ -1,4 +1,11 @@
-import type { CalibrationBucket, Outcome, RecordStats, SampleStage, TuneResult } from "./record.js";
+import type {
+  CalibrationBucket,
+  Outcome,
+  RecordStats,
+  SampleStage,
+  SignalBucket,
+  TuneResult,
+} from "./record.js";
 import type { CalibrationRange, ModelChange, RoiRange, SegmentScore, TrustStage } from "./scorecard.js";
 import type { Tier, ValueLabel } from "./types.js";
 
@@ -203,6 +210,8 @@ export interface RecordReport {
   byValue: RecordSplit[];
   byDay: { date: string; stats: RecordStats; profit: number }[];
   calibration: { buckets: CalibrationBucket[]; n: number; brier: number | null };
+  /** hit rate by Flow Signal band, against the hit rate needed at the price */
+  bySignal: { buckets: SignalBucket[]; n: number };
   /** how far Flow leans on form, and what graded plays say it should be */
   tuning: TuneResult & { needed: number };
   picks: PickView[];
