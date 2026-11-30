@@ -1,7 +1,7 @@
 import type { Board, OddsFormat } from "@flow/core";
 import { Calendar, ChevronDown, CircleHelp, Moon, Plus, RefreshCw, Sun } from "lucide-react";
 import { useState } from "react";
-import { fmtDay, fmtTime } from "../lib/format";
+import { fmtDay } from "../lib/format";
 import { Brand } from "./Brand";
 import { DatePicker } from "./DatePicker";
 
@@ -73,11 +73,6 @@ export function Header(props: {
         )}
         <div className="spacer" />
         <div className="meta">
-          {props.view === "board" && !isPast && scan?.finishedAt && scan.status === "done" && (
-            <span className="scan">
-              Scanned <b>{fmtTime(scan.finishedAt, props.tz)}</b>
-            </span>
-          )}
           {week && week.won + week.lost > 0 && (
             <span className="rec">
               Your picks{" "}

@@ -8,6 +8,7 @@ import {
   type RecordSplit,
   type RecordStats,
   type RecordView,
+  recentRecord,
   type SignalBucket,
   STAKE_DOLLARS,
 } from "@flow/core";
@@ -17,6 +18,7 @@ import { api, type RecordParams } from "../../api/client";
 import { useRecord } from "../../hooks/queries";
 import { load, save } from "../../lib/store";
 import { fmtDay, fmtMoney, fmtOdds, pct0, signedPct } from "../../lib/format";
+import { PageHead } from "../PageHead";
 import { PickDialog } from "./PickDialog";
 
 type Range = "7" | "30" | "all";
@@ -57,9 +59,31 @@ export function RecordPage({
   const { data: r, error } = useRecord(params);
   const [dialog, setDialog] = useState<{ pick?: PickView } | null>(null);
   const mine = opts.view === "picks";
+  const week = r ? recentRecord(r.byDay, meta.today) : null;
+  const range = opts.range === "all" ? "all time" : `last ${opts.range} days`;
 
   return (
     <main className="wrap record">
+      <PageHead
+        title="My record"
+        label="What needs you"
+        sub={
+          <>
+            <b>{mine ? "Your bets" : "Every Flow play"}</b>
+            {opts.league ? ` in ${opts.league}` : ""}, {range}. Graded from box scores every night.
+          </>
+        }
+        tiles={[
+          { label: mine ? "Logged" : "Plays", value: r ? r.stats.plays : "—" },
+          { label: "Waiting", value: r ? r.stats.pending : "—" },
+          { label: "Last 7 days", value: week ? `${week.won}–${week.lost}` : "—" },
+          {
+            label: "Check by hand",
+            value: r ? r.ungraded : "—",
+            tone: r && r.ungraded > 0 ? "watch" : undefined,
+          },
+        ]}
+      />
       <div className="rec-bar">
         <div className="tabs" role="group" aria-label="Whose record">
           <button aria-pressed={mine} onClick={() => set({ view: "picks" })}>
