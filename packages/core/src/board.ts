@@ -66,3 +66,18 @@ export function recentRecord(
     }
   return { won, lost };
 }
+
+/** The counts in the Scorecard page header. */
+export function scorecardCounts(r: {
+  overall: { decided: number; pending: number };
+  segments: { score: { verdict: string } }[];
+  changes: { ready: boolean }[];
+}): { graded: number; waiting: number; working: number; notWorking: number; changesReady: number } {
+  return {
+    graded: r.overall.decided,
+    waiting: r.overall.pending,
+    working: r.segments.filter((s) => s.score.verdict === "working").length,
+    notWorking: r.segments.filter((s) => s.score.verdict === "not_working").length,
+    changesReady: r.changes.filter((c) => c.ready).length,
+  };
+}

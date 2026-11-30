@@ -12,6 +12,7 @@ import {
   type ScorecardSegment,
   type ScoreGroup,
   type SegmentScore,
+  scorecardCounts,
   type Verdict,
 } from "@flow/core";
 import {
@@ -36,13 +37,14 @@ import type { ScorecardParams } from "../../api/client";
 import { useScorecard } from "../../hooks/queries";
 import { fmtDay, fmtOdds } from "../../lib/format";
 import { load, save } from "../../lib/store";
+import { PageHead } from "../PageHead";
 import { CalibrationChart, CloseChart, RangeBar, TrendChart } from "./charts";
 
 type Range = "7" | "30" | "all";
 const RANGES: { key: Range; label: string }[] = [
   { key: "7", label: "7 days" },
   { key: "30", label: "30 days" },
-  { key: "all", label: "All" },
+  { key: "all", label: "All time" },
 ];
 const GROUPS: { key: ScoreGroup; label: string }[] = [
   { key: "league", label: "Sport" },
@@ -100,11 +102,37 @@ export function ScorecardPage({ meta, fmt }: { meta: Meta; fmt: OddsFormat }) {
   const [sel, setSel] = useState<string | null>(null);
   const selected = r?.segments.find((s) => s.id === sel) ?? null;
   const mine = opts.view === "picks";
+  const c = r ? scorecardCounts(r) : null;
+  const range = opts.range === "all" ? "all time" : `last ${opts.range} days`;
 
   return (
     <main className="wrap scr">
+      <PageHead
+        title="Scorecard"
+        label="Where the model stands"
+        sub={
+          <>
+            <b>{mine ? "Your bets" : "Every Flow play"}</b>
+            {opts.league ? ` in ${opts.league}` : ""}, {range}. Is Flow's model right, and which kinds of
+            plays can you trust?
+          </>
+        }
+        tiles={[
+          { label: "Waiting", value: c ? c.waiting : "—" },
+          { label: "Groups working", value: c ? c.working : "—", tone: c?.working ? "pos" : undefined },
+          {
+            label: "Groups not working",
+            value: c ? c.notWorking : "—",
+            tone: c?.notWorking ? "neg" : undefined,
+          },
+          {
+            label: "Changes ready",
+            value: c ? c.changesReady : "—",
+            tone: c?.changesReady ? "watch" : undefined,
+          },
+        ]}
+      />
       <div className="scr-bar">
-        <h1>Scorecard</h1>
         <div className="tabs" role="group" aria-label="Whose plays">
           <button aria-pressed={!mine} onClick={() => set({ view: "all" })}>
             Every Flow play
