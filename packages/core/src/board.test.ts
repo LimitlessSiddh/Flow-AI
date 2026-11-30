@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlaySummary } from "./api.js";
-import { boardCounts, recentRecord } from "./board.js";
+import { boardCounts, recentRecord, scorecardCounts } from "./board.js";
 
 const play = (p: Partial<PlaySummary>): PlaySummary =>
   ({ signal: 50, valueLabel: null, saved: false, result: null, ...p }) as PlaySummary;
@@ -44,5 +44,21 @@ describe("recentRecord", () => {
       "2026-11-30",
     );
     expect(r).toEqual({ won: 3, lost: 1 });
+  });
+});
+
+describe("scorecardCounts", () => {
+  it("counts graded, waiting, working groups and ready changes", () => {
+    expect(
+      scorecardCounts({
+        overall: { decided: 53, pending: 12 },
+        segments: [
+          { score: { verdict: "working" } },
+          { score: { verdict: "watch" } },
+          { score: { verdict: "not_working" } },
+        ],
+        changes: [{ ready: true }, { ready: false }],
+      }),
+    ).toEqual({ graded: 53, waiting: 12, working: 1, notWorking: 1, changesReady: 1 });
   });
 });
