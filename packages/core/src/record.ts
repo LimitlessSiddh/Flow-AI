@@ -195,6 +195,76 @@ export function calibration(
   };
 }
 
+/**
+ * Flow Signal bands for the "does a higher signal hit more?" chart. Plays need 55 to show on the board, and
+ * most land between 55 and 64, so the low bands are narrow and the high ones wider.
+ */
+export const SIGNAL_EDGES = [0, 55, 60, 65, 70, 80, 101] as const;
+
+export interface SignalBucket {
+  /** inclusive */
+  from: number;
+  /** exclusive */
+  to: number;
+  /** decided plays (wins + losses) */
+  n: number;
+  hits: number;
+  /** share that hit */
+  actual: number | null;
+  /** decided plays with a price */
+  priced: number;
+  /** average break-even chance from the price: the hit rate needed to make money. null with no prices */
+  breakEven: number | null;
+  /** Flow's average chance on the same plays */
+  predicted: number | null;
+}
+
+/**
+ * How often plays hit, grouped by Flow Signal. The reference is the break-even hit rate from each play's
+ * price, because the signal is a score and not a chance. Pushes, voids and plays without a signal are left out.
+ */
+export function signalBuckets(
+  rows: { signal: number | null; outcome: Outcome | null; odds: number | null; chance: number | null }[],
+  edges: readonly number[] = SIGNAL_EDGES,
+): { buckets: SignalBucket[]; n: number } {
+  const acc = edges.slice(0, -1).map((from, i) => ({
+    from,
+    to: edges[i + 1]!,
+    n: 0,
+    hits: 0,
+    priced: 0,
+    beSum: 0,
+    chN: 0,
+    chSum: 0,
+  }));
+  let n = 0;
+  for (const r of rows) {
+    if (r.signal == null || (r.outcome !== "win" && r.outcome !== "loss")) continue;
+    const b = acc.find((x, i) => r.signal! >= x.from && (r.signal! < x.to || i === acc.length - 1));
+    if (!b) continue;
+    b.n++;
+    n++;
+    if (r.outcome === "win") b.hits++;
+    if (r.odds != null) {
+      b.priced++;
+      b.beSum += impliedFromAmerican(r.odds);
+    }
+    if (r.chance != null) {
+      b.chN++;
+      b.chSum += r.chance;
+    }
+  }
+  return {
+    buckets: acc.map(({ beSum, chN, chSum, ...b }) => ({
+      ...b,
+      actual: b.n ? round(b.hits / b.n, 4) : null,
+      breakEven: b.priced ? round(beSum / b.priced, 4) : null,
+      predicted: chN ? round(chSum / chN, 4) : null,
+    })),
+    n,
+  };
+}
+
 export interface TuneSample {
   /** Flow's form-based rate before the price is blended in */
   model: number;

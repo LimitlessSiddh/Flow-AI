@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   calibration,
+  signalBuckets,
   clvPoints,
   fitFormWeight,
   gradeOutcome,
@@ -93,6 +94,32 @@ describe("calibration", () => {
     expect(c.buckets.at(-1)).toMatchObject({ n: 1, actual: 1 }); // 0.99 lands in the top bucket
     expect(c.buckets.find((b) => b.from === 0.5)!.n).toBe(0); // the push is left out
     expect(c.brier).toBeGreaterThan(0);
+  });
+});
+
+describe("signalBuckets", () => {
+  it("groups plays by Flow Signal against the hit rate needed at the price", () => {
+    const rows = [
+      ...Array.from({ length: 8 }, (_, i) => ({
+        signal: 82,
+        outcome: i < 7 ? ("win" as const) : ("loss" as const),
+        odds: -110,
+        chance: 0.6,
+      })),
+      { signal: 57, outcome: "loss" as const, odds: 200, chance: 0.4 },
+      { signal: 57, outcome: "win" as const, odds: null, chance: null },
+      { signal: 100, outcome: "win" as const, odds: null, chance: 0.7 },
+      { signal: 70, outcome: "push" as const, odds: -110, chance: 0.5 },
+      { signal: null, outcome: "win" as const, odds: -110, chance: 0.5 },
+    ];
+    const s = signalBuckets(rows);
+    expect(s.n).toBe(11);
+    const hot = s.buckets.find((b) => b.from === 80)!;
+    expect(hot).toMatchObject({ n: 9, hits: 8, priced: 8, actual: 0.8889, breakEven: 0.5238 });
+    const low = s.buckets.find((b) => b.from === 55)!;
+    expect(low).toMatchObject({ n: 2, hits: 1, priced: 1, breakEven: 0.3333, predicted: 0.4 });
+    expect(s.buckets.find((b) => b.from === 70)!.n).toBe(0); // the push is left out
+    expect(s.buckets.find((b) => b.from === 0)!).toMatchObject({ n: 0, actual: null, breakEven: null });
   });
 });
 
