@@ -22,6 +22,7 @@ import { fmtDay, fmtOdds, fmtTime, fmtValue, hit, marketShort, pct0 } from "../.
 import { load, save } from "../../lib/store";
 import { FormTape } from "../FormTape";
 import { TeamLogo, TeamPair } from "../TeamLogo";
+import { PageHead } from "../PageHead";
 
 type Toast = (text: string, undo?: () => void) => void;
 type SortKey = "who" | "kind" | "odds" | "chance" | "value" | "signal" | "tape";
@@ -219,33 +220,17 @@ export function StarredPage({
 
   return (
     <div className="wrap starred">
-      <div className="st-head">
-        <div>
-          <h1>Starred</h1>
-          <p>
-            {past ? `${fmtDay(date)}. ` : ""}Line up the plays you liked, scratch the risky ones, keep your
-            final list.
-          </p>
-        </div>
-        <dl className="funnel">
-          <div>
-            <dd>{starred.length}</dd>
-            <dt>Starred</dt>
-          </div>
-          <div>
-            <dd>{review.length}</dd>
-            <dt>To review</dt>
-          </div>
-          <div>
-            <dd>{cut.length}</dd>
-            <dt>Scratched</dt>
-          </div>
-          <div className="on">
-            <dd>{list.length}</dd>
-            <dt>Final list</dt>
-          </div>
-        </dl>
-      </div>
+      <PageHead
+        title="Starred"
+        label="Starred plays"
+        sub={`${past ? `${fmtDay(date)}. ` : ""}Line up the plays you liked, scratch the risky ones, keep your final list.`}
+        tiles={[
+          { label: "Starred", value: starred.length },
+          { label: "To review", value: review.length },
+          { label: "Scratched", value: cut.length },
+          { label: "Final list", value: list.length, tone: "accent" },
+        ]}
+      />
 
       <div className="st-grid">
         <section className="st-main" aria-label="Compare starred plays">

@@ -47,7 +47,7 @@ const board = {
   plays: [
     play("a", "nba1", "NBA", { signal: 82 }),
     play("b", "nba1", "NBA", { signal: 60, dismissed: true }),
-    play("c", "nba2", "NBA", { kind: "spread", lineSource: "estimated" }),
+    play("c", "nba2", "NBA", { kind: "spread", lineSource: "estimated", valueLabel: "Good price" }),
     play("d", "nhl1", "NHL", { watch: ["thin sample"], signal: 90 }),
     play("e", "nfl1", "NFL", { saved: true }),
   ],
@@ -102,6 +102,7 @@ describe("filterPlays", () => {
     expect(ids(filterPlays(board, f({ minSig: 80 }), false))).toEqual(["a", "d"]);
     expect(ids(filterPlays(board, f({ watch: false }), false))).not.toContain("d");
     expect(ids(filterPlays(board, f({ savedOnly: true }), false))).toEqual(["e"]);
+    expect(ids(filterPlays(board, f({ goodPrice: true }), false))).toEqual(["c"]);
   });
 
   it("puts Watch plays last and breaks ties the same way every time", () => {
@@ -123,5 +124,6 @@ describe("activeFilters", () => {
       activeFilters(f({ market: "prop", lines: "book", minSig: 65, watch: false, savedOnly: true })),
     ).toEqual(["Player props", "Real prices", "Warm and Hot", "Watch off", "Starred only"]);
     expect(activeFilters(f({ minSig: 80 }))).toEqual(["Hot only"]);
+    expect(activeFilters(f({ goodPrice: true }))).toEqual(["Good price only"]);
   });
 });

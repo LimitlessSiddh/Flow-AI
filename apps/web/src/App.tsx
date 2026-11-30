@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api/client";
 import { AddPlayDialog } from "./components/AddPlayDialog";
 import { HelpPanel, PastBar, ScanBar } from "./components/Bars";
+import { BoardHead } from "./components/BoardHead";
 import { PlayDetailPanel } from "./components/detail/PlayDetailPanel";
 import { Filters } from "./components/Filters";
 import { GameRail } from "./components/GameRail";
@@ -218,6 +219,7 @@ export function App() {
       minSig: DEFAULT_FILTERS.minSig,
       watch: DEFAULT_FILTERS.watch,
       savedOnly: DEFAULT_FILTERS.savedOnly,
+      goodPrice: DEFAULT_FILTERS.goodPrice,
     });
 
   const err = metaErr ?? boardErr;
@@ -301,6 +303,9 @@ export function App() {
           )}
           {scan && <ScanBar steps={scan.steps} />}
           {helpOpen && <HelpPanel />}
+          {board && (
+            <BoardHead board={board} f={f} past={past} tz={tz} scanning={!!scan} onFilters={setFilters} />
+          )}
           {board && (
             <GameRail
               board={board}

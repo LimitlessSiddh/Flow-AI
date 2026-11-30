@@ -8,3 +8,4 @@ export * from "./matchup.js";
 export * from "./lines.js";
 export * from "./record.js";
 export * from "./scorecard.js";
+export * from "./board.js";

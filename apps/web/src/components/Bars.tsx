@@ -71,14 +71,17 @@ export function PastBar({
         <span>
           <b>{fmtDay(board.date)}</b>
           {won + lost > 0 ? (
-            <>
-              {" "}
-              · Plays went{" "}
-              <span className="w">
-                {won}–{lost}
-              </span>
-              {hot.length ? ` · Hot plays ${hw}–${hot.length - hw}` : ""}
-            </>
+            hot.length ? (
+              <>
+                {" "}
+                · Hot plays{" "}
+                <span className="w">
+                  {hw}–{hot.length - hw}
+                </span>
+              </>
+            ) : (
+              " · You're looking at a past day"
+            )
           ) : board.plays.length ? (
             " · Not graded yet"
           ) : (

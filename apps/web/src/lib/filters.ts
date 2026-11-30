@@ -8,6 +8,8 @@ export interface FilterState {
   minSig: number;
   watch: boolean;
   savedOnly: boolean;
+  /** only plays whose price is a good price */
+  goodPrice: boolean;
   sort: "signal" | "value" | "time";
 }
 
@@ -19,6 +21,7 @@ export const DEFAULT_FILTERS: FilterState = {
   minSig: 0,
   watch: true,
   savedOnly: false,
+  goodPrice: false,
   sort: "signal",
 };
 
@@ -56,6 +59,7 @@ export function filterPlays(board: Board, f: FilterState, past: boolean): PlaySu
   r = r.filter((p) => (p.signal ?? 0) >= f.minSig);
   if (!f.watch) r = r.filter((p) => !p.watch.length);
   if (f.savedOnly) r = r.filter((p) => p.saved);
+  if (f.goodPrice) r = r.filter((p) => p.valueLabel === "Good price");
   const sig = (p: PlaySummary) => p.signal ?? -1;
   // id breaks ties so the list keeps the same order on every refresh
   r.sort((a, b) => a.id.localeCompare(b.id));
@@ -76,5 +80,6 @@ export function activeFilters(f: FilterState): string[] {
   else if (f.minSig > 0) on.push("Warm and Hot");
   if (!f.watch) on.push("Watch off");
   if (f.savedOnly) on.push("Starred only");
+  if (f.goodPrice) on.push("Good price only");
   return on;
 }
