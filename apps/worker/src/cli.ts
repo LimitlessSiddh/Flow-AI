@@ -10,6 +10,7 @@ import {
   loadConfig,
   MANUAL_BOOK,
   migrateTrackedPlays,
+  ratingRuleReport,
   refreshRatings,
   runScan,
   settleDate,
@@ -37,6 +38,8 @@ const HELP = `Flow worker
       Log bets from a file: { "picks": [{ "date", "league", "kind", "subject", "stat", "side", "line", "odds", "outcome" }] }
   pnpm ratings [--force] [--league NBA,NHL]
       Refresh video game overalls (NBA 2K, Madden, NHL) shown next to player names. Scans do this every 3 days.
+  pnpm rating-rule
+      Check the rating rule (no Overs under 80 overall, no Unders 80+) against graded picks and Flow's plays.
   pnpm health
       Check every data source and your research tool from this computer.
 `;
@@ -58,7 +61,9 @@ async function main() {
 
   if (cmd === "doctor") return doctor(cfg);
   if (cmd === "schedule") return schedule(rest[0]);
-  if (!["scan", "settle", "grade", "close", "record", "picks", "ratings"].includes(cmd ?? "")) {
+  if (
+    !["scan", "settle", "grade", "close", "record", "picks", "ratings", "rating-rule"].includes(cmd ?? "")
+  ) {
     console.log(HELP);
     return;
   }
@@ -116,6 +121,22 @@ async function main() {
         console.error(`${r.league}: couldn't update ratings (${r.error})`);
         process.exitCode = 1;
       }
+    }
+    return;
+  }
+
+  if (cmd === "rating-rule") {
+    const r = ratingRuleReport(db);
+    const pct = (x: number | null) => (x == null ? "  -  " : `${(x * 100).toFixed(0)}%`.padStart(4));
+    for (const [title, rows] of [
+      ["Your picks", r.picks],
+      ["Every Flow play", r.flow],
+    ] as const) {
+      console.log(`\n${title} (graded player props, today's ratings)`);
+      for (const b of rows)
+        console.log(
+          `  ${b.label.padEnd(16)} ${pct(b.hitRate)}  ${b.wins}-${b.losses}${b.ruledOut ? "  (rule keeps these off)" : ""}`,
+        );
     }
     return;
   }

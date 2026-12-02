@@ -58,7 +58,7 @@ import {
   type Scored,
 } from "./analyze.js";
 import type { Config } from "./config.js";
-import { refreshRatings, type RatingsFetcher } from "./ratings.js";
+import { ratingRuleFor, refreshRatings, type RatingsFetcher } from "./ratings.js";
 import { espnGameLines } from "./espnOdds.js";
 import { estimatedMarkets, pricedKey } from "./estimate.js";
 import { MANUAL_BOOK } from "./ids.js";
@@ -214,9 +214,17 @@ export async function runScan(
         step(`Estimated lines failed (${msg(e)})`, "warn");
       }
     }
+    // Ratings are needed for the rating rule below, so wait for the refresh here (it never fails the scan).
+    for (const r of await ratingsJob) {
+      if (r.status === "updated") step(`${r.league}: ${r.count} ${r.game ?? "video game"} ratings updated`);
+      if (r.status === "failed") step(`${r.league}: video game ratings not updated (${r.error})`, "warn");
+    }
     step(`Scoring ${markets.length} markets`);
     const evaluated: { m: Market; ev: Evidence; s: Scored; q: Quote[] }[] = [];
     const skipped: { market: string; reason: string }[] = [];
+    const ruled: { market: string; reason: string }[] = [];
+    const makesBoard = (e: { m: Market; s: Scored; q: Quote[] }) =>
+      e.s.signal! >= MIN_SIGNAL_TO_SHOW || showsOnPrice(e.m, e.s, e.q, bookOrder);
     await mapLimit(markets, 4, async (group) => {
       const options: { m: Market; ev: Evidence; s: Scored; q: Quote[] }[] = [];
       for (const opt of group) {
@@ -231,25 +239,40 @@ export async function runScan(
           skipped.push({ market: describe(opt.m), reason: `Data source error: ${msg(e)}` });
         }
       }
-      const best = options.filter((o) => o.s.signal != null).sort((a, b) => b.s.signal! - a.s.signal!)[0];
+      const scored = options.filter((o) => o.s.signal != null).sort((a, b) => b.s.signal! - a.s.signal!);
+      // Rating rule: a side that breaks it can't be the play; the other side still gets its chance.
+      const allowed = cfg.ratingRule
+        ? scored.filter((o) => {
+            const broke = ratingRuleFor(db, {
+              league: o.m.game.league as League,
+              kind: o.m.kind,
+              side: o.m.side,
+              subject: o.m.subject,
+              teamName: teamName(o.m.game, o.m.team),
+            });
+            if (broke && makesBoard(o))
+              ruled.push({ market: describe(o.m), reason: `Rating rule. ${broke.reason}` });
+            return !broke;
+          })
+        : scored;
+      const best = allowed[0];
       if (best) evaluated.push(best);
-      else if (options[0])
+      else if (!scored.length && options[0])
         skipped.push({ market: describe(options[0].m), reason: "Too few games this season to judge." });
     });
 
-    const shown = evaluated.filter(
-      (e) => e.s.signal! >= MIN_SIGNAL_TO_SHOW || showsOnPrice(e.m, e.s, e.q, bookOrder),
-    );
+    const shown = evaluated.filter(makesBoard);
     const weak = evaluated.length - shown.length;
     if (weak)
       skipped.push({
         market: `${weak} more markets`,
         reason: `Flow Signal under ${MIN_SIGNAL_TO_SHOW}, so recent form doesn't point either way.`,
       });
+    if (ruled.length) step(`Rating rule kept ${ruled.length} plays off the board`);
     step(`${shown.length} plays made the board`);
 
-    // 4. Save
-    saveBoard(db, date, scanId, shown, skipped);
+    // 4. Save (rating-rule plays first, so they're never cut from the left-off list)
+    saveBoard(db, date, scanId, shown, [...ruled, ...skipped]);
 
     // 5. Research the top plays
     if (deps.research && opts.research !== false) {
@@ -277,10 +300,6 @@ export async function runScan(
     refreshFlags(db, date, bookOrder, deps.now());
     const kept = snapshotDate(db, date, { bookOrder, preferredBook: cfg.preferredBook }, deps.now());
     step(`Saved ${kept} plays to Flow's history`);
-    for (const r of await ratingsJob) {
-      if (r.status === "updated") step(`${r.league}: ${r.count} ${r.game ?? "video game"} ratings updated`);
-      if (r.status === "failed") step(`${r.league}: video game ratings not updated (${r.error})`, "warn");
-    }
     db.update(scans)
       .set({
         status: "done",
@@ -658,10 +677,28 @@ export function refreshFlags(db: Db, date: string, bookOrder: string[], now = ne
       availability: p.availability?.status,
     });
     if (!price) watch.push("No price found for this market yet. Add your Betway price.");
+    // Plays you added by hand, or kept from an earlier scan, can break the rating rule: say so.
+    if (p.kind === "prop") {
+      const g = db.select().from(gamesT).where(eq(gamesT.id, p.gameId)).get();
+      const broke = ratingRuleFor(db, {
+        league: p.league as League,
+        kind: p.kind,
+        side: p.side,
+        subject: p.subject,
+        teamName: g ? teamName(g, p.team) : null,
+      });
+      if (broke) watch.push(`Breaks your rating rule. ${broke.reason}`);
+    }
     const quality = evidenceQuality(form, srcs.length, srcs.filter((s) => s.corroborated).length);
     db.update(playsT).set({ watch, quality }).where(eq(playsT.id, p.id)).run();
   }
 }
+
+/** The full team name ("Boston Celtics") for a team code in this game, used to match video game ratings. */
+export const teamName = (
+  g: { home: { code: string; name: string }; away: { code: string; name: string } },
+  code?: string | null,
+) => (!code ? null : g.home.code === code ? g.home.name : g.away.code === code ? g.away.name : null);
 
 const describe = (m: Market) =>
   `${m.game.away.code} @ ${m.game.home.code} · ${m.kind === "prop" ? m.subject + " " : ""}${marketLabel(m)}`;

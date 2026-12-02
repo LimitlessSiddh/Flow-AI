@@ -10,6 +10,8 @@ export interface Config {
   oddsScansPerDay: number;
   oddsResetDay: number;
   estimatedLines: boolean;
+  /** Keep Overs on players under 80 overall and Unders on 80+ players off the board (RATING_RULE=off to turn off). */
+  ratingRule: boolean;
   preferredBook: string;
   researchProvider: "claude" | "codex" | "off";
   researchTopN: number;
@@ -42,6 +44,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     oddsScansPerDay: Math.max(1, int(env.ODDS_SCANS_PER_DAY, 2)),
     oddsResetDay: Math.min(28, Math.max(1, int(env.ODDS_RESET_DAY, 1))),
     estimatedLines: (env.ESTIMATED_LINES ?? "on").toLowerCase() !== "off",
+    ratingRule: (env.RATING_RULE ?? "on").toLowerCase() !== "off",
     preferredBook: env.PREFERRED_BOOK?.trim() || "Betway",
     researchProvider: provider === "codex" ? "codex" : provider === "off" ? "off" : "claude",
     researchTopN: int(env.RESEARCH_TOP_N, 6),

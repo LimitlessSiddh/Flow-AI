@@ -1,6 +1,14 @@
-import { LEAGUES, type League, type PlayerRating } from "@flow/core";
+import {
+  LEAGUES,
+  ratingRuleBreak,
+  ratingRuleSplit,
+  type League,
+  type PlayerRating,
+  type RatingRuleBreak,
+  type RatingRuleRow,
+} from "@flow/core";
 import { fetchRatings, nameKey, normName, type GameRating } from "@flow/data";
-import { and, eq, gameRatings, sql, type Db } from "@flow/db";
+import { and, eq, gameRatings, games as gamesT, picks, playHistory, sql, type Db } from "@flow/db";
 
 /**
  * Video game overall ratings, kept in the database and refreshed from free public pages.
@@ -131,4 +139,77 @@ export function ratingFor(db: Db, league: League, name: string, team: string | n
   }
   if (!hit) return null;
   return { game: hit.game, overall: hit.overall, source: hit.source, updatedAt: hit.updatedAt };
+}
+
+/** The game a league's ratings come from ("NBA 2K27"), or null when no ratings are saved for it yet. */
+export function ratedGame(db: Db, league: League): string | null {
+  const r = db
+    .select({ game: gameRatings.game })
+    .from(gameRatings)
+    .where(eq(gameRatings.league, league))
+    .limit(1)
+    .get();
+  return r?.game ?? null;
+}
+
+/**
+ * Checks a player prop against the rating rule (see ratingRuleBreak in @flow/core).
+ * Leagues with no saved ratings are skipped, so a failed ratings download never empties the board.
+ */
+export function ratingRuleFor(
+  db: Db,
+  p: { league: League; kind: string; side: string; subject: string; teamName: string | null },
+): RatingRuleBreak | null {
+  if (p.kind !== "prop") return null;
+  const game = ratedGame(db, p.league);
+  if (!game) return null;
+  const rating = ratingFor(db, p.league, p.subject, p.teamName);
+  return ratingRuleBreak({ side: p.side, overall: rating?.overall ?? null, game: rating?.game ?? game });
+}
+
+/**
+ * Graded player props split by the rating rule, for your own picks and for every play Flow put on the board.
+ * Uses today's ratings, so it's a rough check: a player's overall may have moved since the game.
+ */
+export function ratingRuleReport(db: Db) {
+  const teams = new Map(
+    db
+      .select()
+      .from(gamesT)
+      .all()
+      .map((g) => [g.id, g]),
+  );
+  const rows = (
+    list: {
+      league: string;
+      kind: string;
+      side: string;
+      subject: string;
+      team: string | null;
+      gameId: string | null;
+      outcome: string | null;
+    }[],
+  ): RatingRuleRow[] =>
+    list
+      .filter((r) => r.kind === "prop" && r.outcome && ratedGame(db, r.league as League))
+      .map((r) => {
+        const g = r.gameId ? teams.get(r.gameId) : undefined;
+        const name =
+          g && r.team
+            ? g.home.code === r.team
+              ? g.home.name
+              : g.away.code === r.team
+                ? g.away.name
+                : null
+            : null;
+        return {
+          side: r.side,
+          overall: ratingFor(db, r.league as League, r.subject, name)?.overall ?? null,
+          outcome: r.outcome as RatingRuleRow["outcome"],
+        };
+      });
+  return {
+    picks: ratingRuleSplit(rows(db.select().from(picks).all())),
+    flow: ratingRuleSplit(rows(db.select().from(playHistory).all())),
+  };
 }

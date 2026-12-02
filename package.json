@@ -20,6 +20,7 @@
     "record": "pnpm --filter @flow/worker run record",
     "picks": "pnpm --filter @flow/worker run picks",
     "ratings": "pnpm --filter @flow/worker run ratings",
+    "rating-rule": "pnpm --filter @flow/worker run rating-rule",
     "health": "pnpm --filter @flow/worker run doctor",
     "db:migrate": "pnpm --filter @flow/db migrate",
     "build": "pnpm -r build",

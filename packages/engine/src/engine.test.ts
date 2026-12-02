@@ -373,6 +373,79 @@ describe("video game ratings on the play detail", () => {
   });
 });
 
+describe("rating rule", () => {
+  const nba = (hale: number) => async (lg: string) =>
+    lg === "NBA"
+      ? [
+          {
+            league: "NBA" as const,
+            game: "NBA 2K27",
+            name: "Marcus Hale",
+            team: "Boston Celtics",
+            position: null,
+            overall: hale,
+            source: "NBA 2K",
+          },
+          ...Array.from({ length: 100 }, (_, i) => ({
+            league: "NBA" as const,
+            game: "NBA 2K27",
+            name: `Filler ${i}`,
+            team: "Nowhere",
+            position: null,
+            overall: 85,
+            source: "NBA 2K",
+          })),
+        ]
+      : [];
+  const props = (db: ReturnType<typeof openDb>) =>
+    getBoard(db, DATE, o).plays.filter((p) => p.kind === "prop");
+
+  it("keeps an Over on a player under 80 off the board and says why", async () => {
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, { ...deps(), ratings: nba(76) });
+    const board = getBoard(db, DATE, o);
+    expect(props(db).find((p) => p.subject === "Marcus Hale" && p.side === "Over")).toBeUndefined();
+    // Dana Cole isn't in the Top 100, so Overs on him count as under 80 too
+    expect(props(db).find((p) => p.subject === "Dana Cole" && p.side === "Over")).toBeUndefined();
+    expect(board.leftOff[0]!.reason).toContain("Rating rule. Over on a player rated 76 in NBA 2K27");
+    expect(board.scan?.steps.some((s) => s.text.startsWith("Rating rule kept"))).toBe(true);
+    // team markets are untouched
+    expect(board.plays.some((p) => p.kind === "moneyline")).toBe(true);
+  });
+
+  it("lets the same Over through for a player rated 80 or more", async () => {
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, { ...deps(), ratings: nba(88) });
+    expect(props(db).find((p) => p.subject === "Marcus Hale" && p.side === "Over")).toBeDefined();
+  });
+
+  it("does nothing when a league has no ratings saved, or when it's turned off", async () => {
+    const none = openDb(":memory:");
+    await runScan(none, cfg, DATE, deps());
+    expect(props(none).find((p) => p.subject === "Marcus Hale")).toBeDefined();
+    const off = openDb(":memory:");
+    await runScan(off, { ...cfg, ratingRule: false }, DATE, { ...deps(), ratings: nba(76) });
+    expect(props(off).find((p) => p.subject === "Marcus Hale" && p.side === "Over")).toBeDefined();
+  });
+
+  it("puts a Watch note on a play you add by hand that breaks it", async () => {
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, { ...deps(), ratings: nba(76) });
+    const id = await addManualPlay(db, cfg, deps(), {
+      date: DATE,
+      league: "NBA",
+      player: "Marcus Hale",
+      stat: "points",
+      side: "Over",
+      line: 24.5,
+      odds: -110,
+    });
+    expect(getPlay(db, id, o)!.watch).toContain(
+      "Breaks your rating rule. Over on a player rated 76 in NBA 2K27, under 80.",
+    );
+  });
+});
+
 describe("research parsing", () => {
   it("trims long text instead of rejecting the whole result", async () => {
     const { ResearchResult } = await import("./research/types.js");
