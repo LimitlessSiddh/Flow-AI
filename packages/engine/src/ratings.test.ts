@@ -2,7 +2,7 @@ import type { League } from "@flow/core";
 import type { GameRating } from "@flow/data";
 import { openDb } from "@flow/db";
 import { describe, expect, it } from "vitest";
-import { ratingFor, refreshRatings } from "./ratings.js";
+import { importRatings, ratingFor, refreshRatings, type RatingsFile } from "./ratings.js";
 
 const r = (league: League, name: string, team: string, overall: number, game = "NBA 2K27"): GameRating => ({
   league,
@@ -73,5 +73,44 @@ describe("video game ratings", () => {
       status: "failed",
       error: "HTTP 503",
     });
+  });
+
+  it("imports full rosters next to the Top 100, and the scan's refresh keeps them", async () => {
+    const db = openDb(":memory:");
+    // the scan's source: 2K's Top 100 (source "test" here)
+    await refreshRatings(db, fetchOk, { now: () => t0, leagues: ["NBA"] });
+    const file: RatingsFile = {
+      league: "NBA",
+      game: "NBA 2K27",
+      source: "2kratings.com",
+      readAt: "2026-12-02T13:00:00Z",
+      players: [
+        ["Klay Thompson", "Miami Heat", "SG", 80],
+        ["R.J. Barrett", "Toronto Raptors", "SG", 84],
+        ...Array.from({ length: 320 }, (_, i): [string, string, null, number] => [
+          `Bench ${i}`,
+          "Utah Jazz",
+          null,
+          70,
+        ]),
+      ],
+    };
+    expect(importRatings(db, file)).toBe(322);
+    expect(ratingFor(db, "NBA", "Klay Thompson", "Miami Heat")).toMatchObject({
+      overall: 80,
+      source: "2kratings.com",
+    });
+    // a player in both: the newer read wins (the import is newer here)
+    expect(ratingFor(db, "NBA", "RJ Barrett", "Toronto Raptors")?.overall).toBe(84);
+
+    // a later scan refresh replaces only its own source
+    const later = new Date("2026-12-09T12:00:00Z");
+    await refreshRatings(db, fetchOk, { now: () => later, leagues: ["NBA"], force: true });
+    expect(ratingFor(db, "NBA", "Klay Thompson", "Miami Heat")?.overall).toBe(80);
+    expect(ratingFor(db, "NBA", "RJ Barrett", "Toronto Raptors")?.overall).toBe(83);
+
+    // a short or broken file never wipes what's there
+    expect(() => importRatings(db, { ...file, players: file.players.slice(0, 5) })).toThrow(/Only 5 players/);
+    expect(ratingFor(db, "NBA", "Klay Thompson", "Miami Heat")?.overall).toBe(80);
   });
 });

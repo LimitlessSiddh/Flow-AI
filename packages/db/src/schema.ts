@@ -308,6 +308,6 @@ export const gameRatings = sqliteTable(
     source: text("source").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.league, t.nameKey, t.team] })],
+  (t) => [primaryKey({ columns: [t.league, t.source, t.nameKey, t.team] })],
 );
 export type GameRatingRow = typeof gameRatings.$inferSelect;

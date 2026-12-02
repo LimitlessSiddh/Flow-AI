@@ -11,8 +11,10 @@ import {
   MANUAL_BOOK,
   migrateTrackedPlays,
   ratingRuleReport,
+  importRatings,
   refreshRatings,
   runScan,
+  type RatingsFile,
   settleDate,
 } from "@flow/engine";
 import { readFileSync } from "node:fs";
@@ -38,6 +40,8 @@ const HELP = `Flow worker
       Log bets from a file: { "picks": [{ "date", "league", "kind", "subject", "stat", "side", "line", "odds", "outcome" }] }
   pnpm ratings [--force] [--league NBA,NHL]
       Refresh video game overalls (NBA 2K, Madden, NHL) shown next to player names. Scans do this every 3 days.
+  pnpm ratings import <file.json>
+      Save full NBA 2K rosters read from 2kratings.com in a browser: { league, game, source, readAt, players }.
   pnpm rating-rule
       Check the rating rule (no Overs under 80 overall, no Unders 80+) against graded picks and Flow's plays.
   pnpm health
@@ -108,6 +112,17 @@ async function main() {
           ? `${stamp()}  Closing prices are already being saved; skipped.`
           : `${stamp()}  Saved ${r.updated} closing prices for ${r.games} games starting soon.`,
       );
+    return;
+  }
+
+  if (cmd === "ratings" && rest[0] === "import") {
+    const file = rest[1];
+    if (!file) throw new Error("Usage: pnpm ratings import <file.json>");
+    const data = JSON.parse(
+      readFileSync(resolve(process.env.INIT_CWD ?? process.cwd(), file), "utf8"),
+    ) as RatingsFile;
+    const n = importRatings(db, data);
+    console.log(`${data.league}: saved ${n} ${data.game} ratings from ${data.source} (read ${data.readAt})`);
     return;
   }
 
