@@ -125,6 +125,8 @@ describe("video game ratings", () => {
       ["Adam Fox", "New York Rangers", "D", 91],
       ["Will Cuylle", "New York Rangers", "L", 85],
       ["Matt Rempe", "New York Rangers", "C", 77],
+      ["Nicholas Robertson", "Pittsburgh Penguins", "L", 81],
+      ["Zack Bolduc", "Montreal Canadiens", "R", 79],
       ...Array.from({ length: 300 }, (_, i): [string, string, null, number] => [
         `Depth ${i}`,
         "Utah Mammoth",
@@ -150,6 +152,11 @@ describe("video game ratings", () => {
       game: "NHL 26",
     });
     expect(ratingFor(db, "NHL", "Matt Rempe", "New York Rangers")?.overall).toBe(77);
+    // nicknames on one side, full names on the other
+    expect(ratingFor(db, "NHL", "Nick Robertson", "Pittsburgh Penguins")?.overall).toBe(81);
+    expect(ratingFor(db, "NHL", "Zachary Bolduc", "Montreal Canadiens")?.overall).toBe(79);
+    // a nickname never jumps teams
+    expect(ratingFor(db, "NHL", "Nick Robertson", "New York Rangers")).toBeNull();
     // an import doesn't count as the scan's refresh, so EA is still checked on schedule
     const later = new Date(t0.getTime() + 80 * 3600_000);
     expect((await refreshRatings(db, ea, { now: () => later, leagues: ["NHL"] }))[0]?.status).toBe("updated");

@@ -182,6 +182,47 @@ const sameTeam = (a: string | null | undefined, b: string | null | undefined) =>
  * The rating for a player, matched by name within the league. When two players share a name the team decides.
  * Falls back to same team + same last name + a matching first name ("Cam" and "Cameron"). No match: null.
  */
+// Short and long forms of a first name that sources swap ("Nick Robertson" vs "Nicholas Robertson").
+// Only used once the team and last name already match, so a loose group can't pull in another player.
+const FIRST_NAME_GROUPS = [
+  ["alex", "alexander", "alexandre", "aleksander", "alexandr", "sasha"],
+  ["andrew", "andy", "drew"],
+  ["anthony", "tony"],
+  ["ben", "benjamin", "benny"],
+  ["bill", "billy", "will", "william", "willie", "liam"],
+  ["bob", "bobby", "rob", "robbie", "robby", "robert", "bert"],
+  ["charles", "charlie", "chuck"],
+  ["chris", "christopher", "kris", "kristopher"],
+  ["dan", "daniel", "danny"],
+  ["dave", "david"],
+  ["ed", "eddie", "edward"],
+  ["fred", "freddie", "frederick", "frederik", "fredrik"],
+  ["gabe", "gabriel"],
+  ["jake", "jacob", "jakob"],
+  ["jim", "jimmy", "james", "jamie"],
+  ["joe", "joey", "joseph", "josef"],
+  ["jon", "jonathan", "jonny", "johnny"],
+  ["josh", "joshua"],
+  ["matt", "matthew", "mathew", "matty", "mat"],
+  ["mike", "michael", "mikey", "mickey"],
+  ["mitch", "mitchell"],
+  ["nate", "nathan", "nathaniel"],
+  ["nic", "nick", "nicholas", "nicolas", "nik", "nikolas", "nico", "niko", "nicky"],
+  ["ollie", "oliver"],
+  ["pat", "patrick"],
+  ["rick", "ricky", "richard", "rich"],
+  ["sam", "samuel", "sammy"],
+  ["steve", "steven", "stephen", "stefan"],
+  ["tom", "tommy", "thomas"],
+  ["zac", "zach", "zack", "zachary", "zachery", "zak"],
+];
+const FIRST_NAME_GROUP = new Map(FIRST_NAME_GROUPS.flatMap((g, i) => g.map((n) => [n, i] as const)));
+function sameFirstName(a: string, b: string): boolean {
+  if (a.startsWith(b) || b.startsWith(a)) return true;
+  const ga = FIRST_NAME_GROUP.get(a);
+  return ga !== undefined && ga === FIRST_NAME_GROUP.get(b);
+}
+
 export function ratingFor(db: Db, league: League, name: string, team: string | null): PlayerRating | null {
   const key = nameKey(name);
   if (!key) return null;
@@ -211,7 +252,7 @@ export function ratingFor(db: Db, league: League, name: string, team: string | n
       .filter((r) => {
         const [f = "", ...l] = normName(r.name).split(" ");
         if (!last || l.join("") !== last) return false;
-        return f.startsWith(first) || first.startsWith(f);
+        return sameFirstName(f, first);
       })
       .sort(bestFirst);
     if (new Set(near.map((r) => r.nameKey)).size === 1) hit = near[0];
