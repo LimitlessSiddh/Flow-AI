@@ -5,6 +5,7 @@ import { App } from "./App";
 import "./styles/flow.css";
 import "./styles/app.css";
 import "./styles/page-head.css";
+import "./styles/search.css";
 import "./styles/starred.css";
 import "./styles/scorecard.css";
 

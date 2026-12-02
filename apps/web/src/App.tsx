@@ -13,9 +13,12 @@ import { RecordPage } from "./components/record/RecordPage";
 import { ScorecardPage } from "./components/scorecard/ScorecardPage";
 import { StarredPage } from "./components/starred/StarredPage";
 import { PlayList } from "./components/PlayList";
+import { SearchBar } from "./components/SearchBar";
+import { SearchResults, type BetTab } from "./components/SearchResults";
 import { Toast, type ToastMsg } from "./components/Toast";
 import { useBoard, useInvalidate, useMeta, usePlayState } from "./hooks/queries";
 import { activeFilters, DEFAULT_FILTERS, filterPlays, pickGame, type FilterState } from "./lib/filters";
+import { buildIndex, EMPTY_SEARCH, runSearch, type SearchQuery } from "./lib/search";
 import { load, save } from "./lib/store";
 
 type Theme = "dark" | "light";
@@ -194,20 +197,63 @@ export function App() {
     return () => document.removeEventListener("keydown", key);
   }, [view, board, toggleStar]);
 
-  const plays = useMemo(() => (board ? filterPlays(board, f, past) : []), [board, f, past]);
+  // search: the plays it matched, then the usual filters, then the bet-type tab
+  const [sq, setSqState] = useState<SearchQuery>(EMPTY_SEARCH);
+  const [betTab, setBetTab] = useState<BetTab>("all");
+  const setSq = (q: SearchQuery) => {
+    setSqState(q);
+    setBetTab("all");
+    if (q.pick !== sq.pick || (!q.pick && q.text !== sq.text)) setFilters({ game: "all" });
+  };
+  const index = useMemo(() => (board ? buildIndex(board) : []), [board]);
+  const sr = useMemo(() => (board ? runSearch(board, index, sq) : null), [board, index, sq]);
+  const searching = !!sr?.active;
+  const found = useMemo(
+    () => (board && sr?.active ? filterPlays(board, { ...f, game: "all" }, past, sr.ids) : []),
+    [board, sr, f, past],
+  );
+  const base = useMemo(
+    () => (board ? filterPlays(board, f, past, searching ? sr!.ids : undefined) : []),
+    [board, f, past, searching, sr],
+  );
+  const plays = useMemo(
+    () => (searching && betTab !== "all" ? base.filter((p) => p.kind === betTab) : base),
+    [base, searching, betTab],
+  );
+  const matches = useMemo(() => {
+    if (!searching) return undefined;
+    const m = new Map<string, number>();
+    for (const p of found) m.set(p.gameId, (m.get(p.gameId) ?? 0) + 1);
+    return m;
+  }, [found, searching]);
+  const teamView = searching && betTab === "all" && sr!.who.length === 1 && sr!.who[0]!.type === "team";
+  const groups = teamView
+    ? [
+        { label: "Game lines", plays: plays.filter((p) => p.kind !== "prop") },
+        { label: "Player props", plays: plays.filter((p) => p.kind === "prop") },
+      ].filter((g) => g.plays.length)
+    : undefined;
+  const searchWho = sr?.who.length === 1 ? sr.who[0]!.name : `“${sq.text.trim()}”`;
   const games = useMemo(() => new Map((board?.games ?? []).map((g) => [g.id, g])), [board]);
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && sel && !document.querySelector("dialog[open]")) select(null);
+      if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (sel) select(null);
+      // Esc anywhere on the Board ends a search (inside the box it clears step by step)
+      else if (searching && view === "board") {
+        setSqState(EMPTY_SEARCH);
+        setBetTab("all");
+      }
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [sel, select]);
+  }, [sel, select, searching, view]);
 
   const changeDate = (d: string) => {
     setDate(d);
     select(null);
+    setSqState(EMPTY_SEARCH);
     setFilters({ game: "all" });
   };
 
@@ -224,28 +270,50 @@ export function App() {
 
   const err = metaErr ?? boardErr;
   const noScanYet = board && !board.scan && !board.plays.length && !past;
-  const emptyHint = noScanYet ? (
-    <>
-      <b>No scan yet today.</b>Press Scan to pull today's games, prices and game logs. It takes a minute or
-      two.
-    </>
-  ) : past && !board?.plays.length ? (
-    <>
-      <b>No plays saved for this day.</b>Flow only keeps days it scanned.
-    </>
-  ) : narrowing.length ? (
-    <>
-      <b>Nothing matches these filters.</b>
-      On now: {narrowing.join(", ")}.{" "}
-      <button type="button" className="linkbtn" onClick={resetNarrowing}>
-        Reset filters
-      </button>
-    </>
-  ) : (
-    <>
-      <b>No plays for this pick.</b>Try another game or sport.
-    </>
-  );
+  const emptyHint =
+    searching && !found.length ? (
+      <>
+        <b>No plays for {searchWho} today.</b>Flow only lists players and teams in today's games. Try a last
+        name or a team, like Lakers.
+      </>
+    ) : searching ? (
+      <>
+        <b>None of the {found.length} matches fit these filters.</b>
+        {narrowing.length ? <>On now: {narrowing.join(", ")}. </> : null}
+        <button
+          type="button"
+          className="linkbtn"
+          onClick={() => {
+            resetNarrowing();
+            setBetTab("all");
+            setFilters({ game: "all" });
+          }}
+        >
+          Show all {found.length}
+        </button>
+      </>
+    ) : noScanYet ? (
+      <>
+        <b>No scan yet today.</b>Press Scan to pull today's games, prices and game logs. It takes a minute or
+        two.
+      </>
+    ) : past && !board?.plays.length ? (
+      <>
+        <b>No plays saved for this day.</b>Flow only keeps days it scanned.
+      </>
+    ) : narrowing.length ? (
+      <>
+        <b>Nothing matches these filters.</b>
+        On now: {narrowing.join(", ")}.{" "}
+        <button type="button" className="linkbtn" onClick={resetNarrowing}>
+          Reset filters
+        </button>
+      </>
+    ) : (
+      <>
+        <b>No plays for this pick.</b>Try another game or sport.
+      </>
+    );
 
   return (
     <>
@@ -304,7 +372,20 @@ export function App() {
           {scan && <ScanBar steps={scan.steps} />}
           {helpOpen && <HelpPanel />}
           {board && (
-            <BoardHead board={board} f={f} past={past} tz={tz} scanning={!!scan} onFilters={setFilters} />
+            <BoardHead
+              board={board}
+              f={f}
+              past={past}
+              tz={tz}
+              scanning={!!scan}
+              onFilters={setFilters}
+              search={searching ? { plays: found, who: searchWho } : undefined}
+            />
+          )}
+          {board && board.plays.length > 0 && (
+            <div className="wrap">
+              <SearchBar board={board} index={index} q={sq} onChange={setSq} />
+            </div>
           )}
           {board && (
             <GameRail
@@ -313,14 +394,20 @@ export function App() {
               game={f.game}
               past={past}
               tz={tz}
-              onGame={(g) => setFilters(pickGame(g))}
+              onGame={(g) => setFilters(pickGame(searching && g === f.game ? "all" : g))}
+              matches={matches}
             />
           )}
           <main className={`wrap main ${sel ? "open" : ""}`}>
             <section className="listcol" aria-label="Plays">
-              <Filters f={f} set={setFilters} />
+              <Filters f={f} set={setFilters} searching={searching} />
+              {board && searching && sr && found.length > 0 && (
+                <SearchResults board={board} sr={sr} base={base} tab={betTab} tz={tz} onTab={setBetTab} />
+              )}
               {board ? (
                 <PlayList
+                  groups={groups}
+                  head={!searching}
                   board={board}
                   plays={plays}
                   f={f}

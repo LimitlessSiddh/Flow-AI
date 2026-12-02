@@ -1,4 +1,4 @@
-import { boardCounts, HOT_SIGNAL, type Board } from "@flow/core";
+import { boardCounts, HOT_SIGNAL, type Board, type PlaySummary } from "@flow/core";
 import { activeFilters, DEFAULT_FILTERS, visiblePlays, type FilterState } from "../lib/filters";
 import { fmtDay, fmtTime, pct0 } from "../lib/format";
 import { PageHead, type HeadTile } from "./PageHead";
@@ -14,8 +14,11 @@ export function BoardHead({
   tz,
   scanning,
   onFilters,
+  search,
 }: {
   board: Board;
+  /** while searching: the matching plays (before the narrowing filters) and who they are for */
+  search?: { plays: PlaySummary[]; who: string };
   f: FilterState;
   past: boolean;
   tz: string;
@@ -25,7 +28,11 @@ export function BoardHead({
   const games = board.games.filter((g) => f.league === "All" || g.league === f.league);
   const ids = new Set(games.map((g) => g.id));
   const c = boardCounts(
-    visiblePlays(board, past).filter((p) => ids.has(p.gameId) && (f.game === "all" || p.gameId === f.game)),
+    search
+      ? search.plays
+      : visiblePlays(board, past).filter(
+          (p) => ids.has(p.gameId) && (f.game === "all" || p.gameId === f.game),
+        ),
   );
 
   const leagues = list([...new Set(games.map((g) => g.league))].sort());
@@ -37,7 +44,13 @@ export function BoardHead({
   const scan = board.scan;
 
   let sub: React.ReactNode;
-  if (past)
+  if (search)
+    sub = (
+      <>
+        Searching every sport for <b>{search.who}</b>. Press Esc to go back to the full board.
+      </>
+    );
+  else if (past)
     sub = (
       <>
         {nGames} on {fmtDay(board.date)}.{" "}

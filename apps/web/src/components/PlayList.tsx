@@ -156,9 +156,15 @@ export function PlayList({
   onStar,
   onHover,
   emptyHint,
+  groups,
+  head = true,
 }: {
   board: Board;
   plays: PlaySummary[];
+  /** split the list under small headings (a team search: game lines, then player props) */
+  groups?: { label: string; plays: PlaySummary[] }[];
+  /** the count line above the columns; a search shows its own */
+  head?: boolean;
   f: FilterState;
   sel: string | null;
   past: boolean;
@@ -175,8 +181,12 @@ export function PlayList({
     <>
       <div className="listhead">
         <h2>
-          {plays.length} {plays.length === 1 ? "play" : "plays"}
-          {g ? ` · ${g.away.code} @ ${g.home.code}` : ""}
+          {head && (
+            <>
+              {plays.length} {plays.length === 1 ? "play" : "plays"}
+              {g ? ` · ${g.away.code} @ ${g.home.code}` : ""}
+            </>
+          )}
         </h2>
         <span className="lh-x">Pick</span>
         <span className="lh-x">Game</span>
@@ -186,19 +196,33 @@ export function PlayList({
       </div>
       <div>
         {plays.length ? (
-          plays.map((p) => (
-            <Row
-              key={p.id}
-              p={p}
-              game={games.get(p.gameId)}
-              selected={sel === p.id}
-              past={past}
-              fmt={fmt}
-              tz={tz}
-              onSelect={() => onSelect(p.id)}
-              onStar={() => onStar(p)}
-              onHover={onHover}
-            />
+          (groups ?? [{ label: "", plays }]).map((grp) => (
+            <div
+              key={grp.label || "all"}
+              role={grp.label ? "group" : undefined}
+              aria-label={grp.label || undefined}
+            >
+              {grp.label && (
+                <div className="lgrp">
+                  {grp.label}
+                  <span>{grp.plays.length}</span>
+                </div>
+              )}
+              {grp.plays.map((p) => (
+                <Row
+                  key={p.id}
+                  p={p}
+                  game={games.get(p.gameId)}
+                  selected={sel === p.id}
+                  past={past}
+                  fmt={fmt}
+                  tz={tz}
+                  onSelect={() => onSelect(p.id)}
+                  onStar={() => onStar(p)}
+                  onHover={onHover}
+                />
+              ))}
+            </div>
           ))
         ) : (
           <div className="empty">{emptyHint}</div>
