@@ -337,6 +337,42 @@ describe("anytime touchdown props", () => {
   });
 });
 
+describe("video game ratings on the play detail", () => {
+  it("refreshes during a scan and shows the player's overall, matched with his team", async () => {
+    const db = openDb(":memory:");
+    const filler = Array.from({ length: 250 }, (_, i) => ({
+      league: "NBA" as const,
+      game: "NBA 2K27",
+      name: `Filler ${i}`,
+      team: "Nowhere",
+      position: null,
+      overall: 60,
+      source: "2kratings.com",
+    }));
+    const ratings = async (lg: string) =>
+      lg === "NBA"
+        ? [
+            { ...filler[0]!, name: "Marcus Hale", team: "Boston Celtics", overall: 87 },
+            { ...filler[0]!, name: "Marcus Hale", team: "Orlando Magic", overall: 66 },
+            ...filler,
+          ]
+        : [];
+    await runScan(db, cfg, DATE, { ...deps(), ratings });
+    const board = getBoard(db, DATE, o);
+    expect(board.scan?.steps.some((s) => s.text.includes("NBA 2K27 ratings updated"))).toBe(true);
+    // NFL and NHL came back empty: a warning, not a failed scan
+    expect(board.scan?.status).toBe("done");
+    const prop = board.plays.find((p) => p.kind === "prop" && p.subject === "Marcus Hale")!;
+    expect(getPlay(db, prop.id, o)!.rating).toMatchObject({
+      game: "NBA 2K27",
+      overall: 87,
+      source: "2kratings.com",
+    });
+    const ml = board.plays.find((p) => p.kind === "moneyline")!;
+    expect(getPlay(db, ml.id, o)!.rating).toBeNull();
+  });
+});
+
 describe("research parsing", () => {
   it("trims long text instead of rejecting the whole result", async () => {
     const { ResearchResult } = await import("./research/types.js");

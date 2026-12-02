@@ -8,6 +8,7 @@ import {
   valueLabel,
   type Board,
   type BoardGame,
+  type League,
   type PlayDetail,
   type PlayPrice,
   type PlaySummary,
@@ -38,6 +39,7 @@ import {
 } from "@flow/db";
 import { marketLabel } from "./analyze.js";
 import { MANUAL_BOOK } from "./ids.js";
+import { ratingFor } from "./ratings.js";
 import { pickPrice } from "./prices.js";
 
 export interface BoardOptions {
@@ -222,6 +224,7 @@ export function getPlay(db: Db, id: string, o: BoardOptions): PlayDetail | null 
     b === MANUAL_BOOK ? -1 : o.bookOrder.indexOf(b) >= 0 ? o.bookOrder.indexOf(b) : 100;
   return {
     ...base,
+    rating: p.kind === "prop" ? playRating(db, p) : null,
     read: p.read,
     counter: p.counter,
     availability: p.availability,
@@ -399,4 +402,12 @@ export function datesSummary(db: Db, from: string, to: string) {
     map.set(r.date, d);
   }
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** The player's video game rating, using the game's full team name to tell apart players who share a name. */
+function playRating(db: Db, p: typeof playsT.$inferSelect) {
+  const g = db.select().from(gamesT).where(eq(gamesT.id, p.gameId)).get();
+  const team =
+    g && p.team ? (g.home.code === p.team ? g.home.name : g.away.code === p.team ? g.away.name : null) : null;
+  return ratingFor(db, p.league as League, p.subject, team);
 }

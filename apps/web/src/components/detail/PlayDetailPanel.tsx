@@ -17,6 +17,7 @@ import { resultText } from "../PlayList";
 import { TeamLogo, TeamPair } from "../TeamLogo";
 import { LastTenChart } from "./LastTenChart";
 import { PriceBox } from "./PriceBox";
+import { RatingTag } from "./RatingTag";
 import { ScoreCard } from "./ScoreCard";
 
 const POS: Record<string, string> = {
@@ -156,6 +157,7 @@ function Detail({
           {team ? <TeamLogo team={team} size={52} /> : <TeamPair away={g?.away} home={g?.home} size={40} />}
           <h2 className="d-name">
             {name}
+            {p.kind === "prop" && <RatingTag rating={p.rating} league={p.league} />}
             <small>{sub}</small>
           </h2>
         </div>

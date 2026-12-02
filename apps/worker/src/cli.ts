@@ -10,6 +10,7 @@ import {
   loadConfig,
   MANUAL_BOOK,
   migrateTrackedPlays,
+  refreshRatings,
   runScan,
   settleDate,
 } from "@flow/engine";
@@ -34,6 +35,8 @@ const HELP = `Flow worker
       Print your record and Flow's record up to a date (default: today).
   pnpm picks import <file.json>
       Log bets from a file: { "picks": [{ "date", "league", "kind", "subject", "stat", "side", "line", "odds", "outcome" }] }
+  pnpm ratings [--force] [--league NBA,NHL]
+      Refresh video game overalls (NBA 2K, Madden, NHL) shown next to player names. Scans do this every 3 days.
   pnpm health
       Check every data source and your research tool from this computer.
 `;
@@ -55,7 +58,7 @@ async function main() {
 
   if (cmd === "doctor") return doctor(cfg);
   if (cmd === "schedule") return schedule(rest[0]);
-  if (!["scan", "settle", "grade", "close", "record", "picks"].includes(cmd ?? "")) {
+  if (!["scan", "settle", "grade", "close", "record", "picks", "ratings"].includes(cmd ?? "")) {
     console.log(HELP);
     return;
   }
@@ -100,6 +103,20 @@ async function main() {
           ? `${stamp()}  Closing prices are already being saved; skipped.`
           : `${stamp()}  Saved ${r.updated} closing prices for ${r.games} games starting soon.`,
       );
+    return;
+  }
+
+  if (cmd === "ratings") {
+    const res = await refreshRatings(db, deps.ratings, { leagues, force: flag("--force") });
+    for (const r of res) {
+      if (r.status === "updated") console.log(`${r.league}: saved ${r.count} ${r.game} ratings`);
+      else if (r.status === "fresh")
+        console.log(`${r.league}: ${r.count} ratings, updated recently (--force to refresh)`);
+      else {
+        console.error(`${r.league}: couldn't update ratings (${r.error})`);
+        process.exitCode = 1;
+      }
+    }
     return;
   }
 

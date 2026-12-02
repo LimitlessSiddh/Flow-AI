@@ -289,3 +289,25 @@ export type NewHistory = typeof playHistory.$inferInsert;
 export type PickRow = typeof picks.$inferSelect;
 export type JobRunRow = typeof jobRuns.$inferSelect;
 export type NewPick = typeof picks.$inferInsert;
+
+/**
+ * Video game overall ratings (NBA 2K, Madden, EA NHL), refreshed from free public pages a few times a week.
+ * Shown next to a player's name for reference only; never used in Flow's numbers.
+ */
+export const gameRatings = sqliteTable(
+  "game_ratings",
+  {
+    league: text("league").notNull(),
+    /** name with spaces and punctuation removed, for matching (see nameKey in @flow/data) */
+    nameKey: text("name_key").notNull(),
+    name: text("name").notNull(),
+    team: text("team").notNull().default(""),
+    position: text("position"),
+    overall: integer("overall").notNull(),
+    game: text("game").notNull(),
+    source: text("source").notNull(),
+    updatedAt: text("updated_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.league, t.nameKey, t.team] })],
+);
+export type GameRatingRow = typeof gameRatings.$inferSelect;

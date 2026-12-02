@@ -1010,6 +1010,52 @@ details.supp li b {
   letter-spacing: 0;
   margin-top: 3px;
 }
+/* Video game overall beside a player's name: label + number in one hairline plate. */
+.rtag {
+  display: inline-flex;
+  align-items: stretch;
+  vertical-align: 0.28em;
+  margin-left: 10px;
+  height: 22px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  overflow: hidden;
+  letter-spacing: 0;
+  white-space: nowrap;
+  cursor: default;
+}
+.rtag-game {
+  display: flex;
+  align-items: center;
+  padding: 0 7px;
+  font-family: var(--f-ui);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  border-right: 1px solid var(--line-2);
+}
+.rtag-ovr {
+  display: flex;
+  align-items: center;
+  padding: 0 7px;
+  min-width: 30px;
+  justify-content: center;
+  font-family: var(--f-brand);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.rtag.none {
+  border-style: dashed;
+}
+.rtag.none .rtag-game {
+  border-right-style: dashed;
+}
+.rtag.none .rtag-ovr {
+  color: var(--muted);
+  font-weight: 500;
+}
 .d-market {
   font-size: 17px;
   font-weight: 500;
