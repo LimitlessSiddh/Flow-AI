@@ -8,7 +8,21 @@ import * as schema from "./schema.js";
 
 export * from "./schema.js";
 export { schema };
-export { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, or, lte, sql } from "drizzle-orm";
+export {
+  and,
+  asc,
+  desc,
+  eq,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  notInArray,
+  or,
+  lte,
+  sql,
+} from "drizzle-orm";
 
 export type Db = BetterSQLite3Database<typeof schema>;
 

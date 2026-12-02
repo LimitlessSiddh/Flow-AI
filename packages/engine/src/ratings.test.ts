@@ -113,4 +113,49 @@ describe("video game ratings", () => {
     expect(() => importRatings(db, { ...file, players: file.players.slice(0, 5) })).toThrow(/Only 5 players/);
     expect(ratingFor(db, "NBA", "Klay Thompson", "Miami Heat")?.overall).toBe(80);
   });
+
+  it("fills NHL depth players from last season, but EA's current game always wins", async () => {
+    const db = openDb(":memory:");
+    const ea = async (lg: League) =>
+      lg === "NHL"
+        ? [r("NHL", "Adam Fox", "New York Rangers", 89, "NHL 27"), ...filler("NHL", 120, "NHL 27")]
+        : [];
+    await refreshRatings(db, ea, { now: () => t0, leagues: ["NHL"] });
+    const players: RatingsFile["players"] = [
+      ["Adam Fox", "New York Rangers", "D", 91],
+      ["Will Cuylle", "New York Rangers", "L", 85],
+      ["Matt Rempe", "New York Rangers", "C", 77],
+      ...Array.from({ length: 300 }, (_, i): [string, string, null, number] => [
+        `Depth ${i}`,
+        "Utah Mammoth",
+        null,
+        70,
+      ]),
+    ];
+    importRatings(db, {
+      league: "NHL",
+      game: "NHL 26",
+      source: "nhlratings.net",
+      readAt: "2026-12-02T14:00:00Z",
+      players,
+    });
+    // in both: the NHL 27 number, even though the import is newer
+    expect(ratingFor(db, "NHL", "Adam Fox", "New York Rangers")).toMatchObject({
+      overall: 89,
+      game: "NHL 27",
+    });
+    // only in last season's list: filled in, labelled with that game
+    expect(ratingFor(db, "NHL", "Will Cuylle", "New York Rangers")).toMatchObject({
+      overall: 85,
+      game: "NHL 26",
+    });
+    expect(ratingFor(db, "NHL", "Matt Rempe", "New York Rangers")?.overall).toBe(77);
+    // an import doesn't count as the scan's refresh, so EA is still checked on schedule
+    const later = new Date(t0.getTime() + 80 * 3600_000);
+    expect((await refreshRatings(db, ea, { now: () => later, leagues: ["NHL"] }))[0]?.status).toBe("updated");
+    // unknown sources are refused
+    expect(() =>
+      importRatings(db, { league: "NHL", game: "NHL 26", source: "somewhere", readAt: "", players }),
+    ).toThrow(/sources/);
+  });
 });

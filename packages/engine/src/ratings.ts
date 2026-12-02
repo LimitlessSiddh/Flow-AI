@@ -8,7 +8,18 @@ import {
   type RatingRuleRow,
 } from "@flow/core";
 import { fetchRatings, nameKey, normName, type GameRating } from "@flow/data";
-import { and, eq, gameRatings, games as gamesT, picks, playHistory, sql, type Db } from "@flow/db";
+import {
+  and,
+  eq,
+  gameRatings,
+  notInArray,
+  type GameRatingRow,
+  games as gamesT,
+  picks,
+  playHistory,
+  sql,
+  type Db,
+} from "@flow/db";
 
 /**
  * Video game overall ratings, kept in the database and refreshed from free public pages.
@@ -30,12 +41,18 @@ export interface RatingsRefresh {
   error?: string;
 }
 
-/** When a league's ratings were last saved, or null if never. */
+/**
+ * Sites read in a real browser on the Mac and loaded with `pnpm ratings import`, never by a scan.
+ * 2kratings.com: full NBA 2K rosters. nhlratings.net: every NHL player, last season's game until it updates.
+ */
+export const IMPORT_SOURCES = ["2kratings.com", "nhlratings.net"];
+
+/** When a league's ratings were last saved by a scan's own sources (imports don't count), or null if never. */
 export function ratingsUpdatedAt(db: Db, league: League): string | null {
   const r = db
     .select({ at: sql<string | null>`max(${gameRatings.updatedAt})` })
     .from(gameRatings)
-    .where(eq(gameRatings.league, league))
+    .where(and(eq(gameRatings.league, league), notInArray(gameRatings.source, IMPORT_SOURCES)))
     .get();
   return r?.at ?? null;
 }
@@ -132,7 +149,8 @@ export interface RatingsFile {
 /** Save a ratings file. Replaces only that file's source, so the scan's own sources keep working. */
 export function importRatings(db: Db, file: RatingsFile, now = new Date()): number {
   if (!LEAGUES.includes(file.league)) throw new Error(`Unknown league ${String(file.league)}`);
-  if (!file.game || !file.source) throw new Error("The file needs a game and a source");
+  if (!file.game || !IMPORT_SOURCES.includes(file.source))
+    throw new Error(`The file needs a game and one of these sources: ${IMPORT_SOURCES.join(", ")}`);
   const rows: GameRating[] = (file.players ?? [])
     .filter(([name, , , ovr]) => typeof name === "string" && Number.isInteger(ovr) && ovr > 0 && ovr <= 99)
     .map(([name, team, position, overall]) => ({
@@ -149,6 +167,11 @@ export function importRatings(db: Db, file: RatingsFile, now = new Date()): numb
   const at = Number.isNaN(Date.parse(file.readAt)) ? now.toISOString() : new Date(file.readAt).toISOString();
   return saveRatings(db, file.league, rows, at);
 }
+
+/** "NHL 27" before "NHL 26", then the newest read. Edition numbers compare as numbers ("2K27" vs "2K9"). */
+const edition = (game: string) => Number(game.match(/(\d+)\D*$/)?.[1] ?? 0);
+const bestFirst = (a: GameRatingRow, b: GameRatingRow) =>
+  edition(b.game) - edition(a.game) || b.updatedAt.localeCompare(a.updatedAt);
 
 /** "Los Angeles Clippers" and "LA Clippers" are the same team: compare the nickname. */
 const nickname = (team: string) => normName(team).split(" ").pop() ?? "";
@@ -167,9 +190,10 @@ export function ratingFor(db: Db, league: League, name: string, team: string | n
     .from(gameRatings)
     .where(and(eq(gameRatings.league, league), eq(gameRatings.nameKey, key)))
     .all();
-  // the same player can come from two sources (2K's Top 100 and the full rosters): keep the newest per team
+  // The same player can come from two sources: keep the best per team. The current game beats an older one
+  // (EA's NHL 27 over last season's NHL 26 fill-in), then the newest read wins (2K's Top 100 vs full rosters).
   const byTeam = new Map<string, (typeof exact)[number]>();
-  for (const r of exact.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+  for (const r of exact.sort(bestFirst)) {
     const k = r.team ? nickname(r.team) : "";
     if (!byTeam.has(k)) byTeam.set(k, r);
   }
@@ -189,7 +213,7 @@ export function ratingFor(db: Db, league: League, name: string, team: string | n
         if (!last || l.join("") !== last) return false;
         return f.startsWith(first) || first.startsWith(f);
       })
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      .sort(bestFirst);
     if (new Set(near.map((r) => r.nameKey)).size === 1) hit = near[0];
   }
   if (!hit) return null;
