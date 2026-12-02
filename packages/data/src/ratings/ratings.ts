@@ -121,7 +121,8 @@ export function parse2kTop100(html: string): GameRating[] {
       team = t[3].replace(/_/g, " ");
       continue;
     }
-    const text = (t[1] ?? "").replace(/\\(.)/g, "$1").trim();
+    // names are escaped twice on this page ("De&amp;#39;Aaron"), so decode the cell text again
+    const text = decodeEntities((t[1] ?? "").replace(/\\(.)/g, "$1")).trim();
     const ovr = text.match(/^(\d{2})\s*OVR$/i);
     if (ovr && prev && !/^\d+$/.test(prev)) {
       out.push({ league: "NBA", game, name: prev, team, position: null, overall: Number(ovr[1]), source: "NBA 2K" });

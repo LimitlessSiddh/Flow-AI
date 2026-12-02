@@ -84,11 +84,13 @@ describe("NBA 2K top 100", () => {
       row(1, "OKC_Oklahoma_City_Thunder", "Shai Gilgeous-Alexander", 97),
       row(3, "DEN_Denver_Nuggets", "Nikola Jokić", 97),
       row(16, "PHI_Philadelphia_76ers", "LeBron James", 92),
+      row(58, "SA_San_Antonio_Spurs", "De&amp;#39;Aaron Fox", 84),
     ]);
     expect(parse2kTop100(html).map((x) => [x.name, x.team, x.overall])).toEqual([
       ["Shai Gilgeous-Alexander", "Oklahoma City Thunder", 97],
       ["Nikola Jokić", "Denver Nuggets", 97],
       ["LeBron James", "Philadelphia 76ers", 92],
+      ["De'Aaron Fox", "San Antonio Spurs", 84],
     ]);
     expect(parse2kTop100(html)[0]).toMatchObject({ league: "NBA", game: "NBA 2K27", source: "NBA 2K" });
   });
