@@ -64,32 +64,8 @@ export async function refreshRatings(
       if (rows.length < MIN_PLAYERS[league])
         throw new Error(`only ${rows.length} players came back, so the old ratings were kept`);
       const at = now().toISOString();
-      const seen = new Map<string, typeof gameRatings.$inferInsert>();
-      for (const r of rows) {
-        const key = nameKey(r.name);
-        if (!key) continue;
-        const team = r.team ?? "";
-        seen.set(`${key}|${team}`, {
-          league,
-          nameKey: key,
-          name: r.name,
-          team,
-          position: r.position,
-          overall: r.overall,
-          game: r.game,
-          source: r.source,
-          updatedAt: at,
-        });
-      }
-      const values = [...seen.values()];
-      db.transaction((tx) => {
-        tx.delete(gameRatings).where(eq(gameRatings.league, league)).run();
-        for (let i = 0; i < values.length; i += 200)
-          tx.insert(gameRatings)
-            .values(values.slice(i, i + 200))
-            .run();
-      });
-      out.push({ league, status: "updated", count: values.length, game: rows[0]?.game ?? null });
+      const count = saveRatings(db, league, rows, at);
+      out.push({ league, status: "updated", count, game: rows[0]?.game ?? null });
     } catch (e) {
       out.push({
         league,
@@ -101,6 +77,77 @@ export async function refreshRatings(
     }
   }
   return out;
+}
+
+/**
+ * Replace one source's ratings for a league. Other sources stay: NBA keeps both 2K's Top 100 (refreshed by
+ * scans) and the full 2kratings.com rosters (imported from a browser read, see importRatings).
+ */
+function saveRatings(db: Db, league: League, rows: GameRating[], at: string): number {
+  const seen = new Map<string, typeof gameRatings.$inferInsert>();
+  for (const r of rows) {
+    const key = nameKey(r.name);
+    if (!key) continue;
+    const team = r.team ?? "";
+    seen.set(`${r.source}|${key}|${team}`, {
+      league,
+      nameKey: key,
+      name: r.name,
+      team,
+      position: r.position,
+      overall: r.overall,
+      game: r.game,
+      source: r.source,
+      updatedAt: at,
+    });
+  }
+  const values = [...seen.values()];
+  const sources = [...new Set(values.map((v) => v.source))];
+  db.transaction((tx) => {
+    for (const src of sources)
+      tx.delete(gameRatings)
+        .where(and(eq(gameRatings.league, league), eq(gameRatings.source, src)))
+        .run();
+    for (let i = 0; i < values.length; i += 200)
+      tx.insert(gameRatings)
+        .values(values.slice(i, i + 200))
+        .run();
+  });
+  return values.length;
+}
+
+/** Full NBA 2K rosters read from 2kratings.com in a real browser, saved as a file. Fewer than this is a bad read. */
+export const IMPORT_MIN_PLAYERS = 300;
+
+export interface RatingsFile {
+  league: League;
+  game: string;
+  source: string;
+  /** when the pages were read */
+  readAt: string;
+  /** [name, team, position, overall] */
+  players: [string, string | null, string | null, number][];
+}
+
+/** Save a ratings file. Replaces only that file's source, so the scan's own sources keep working. */
+export function importRatings(db: Db, file: RatingsFile, now = new Date()): number {
+  if (!LEAGUES.includes(file.league)) throw new Error(`Unknown league ${String(file.league)}`);
+  if (!file.game || !file.source) throw new Error("The file needs a game and a source");
+  const rows: GameRating[] = (file.players ?? [])
+    .filter(([name, , , ovr]) => typeof name === "string" && Number.isInteger(ovr) && ovr > 0 && ovr <= 99)
+    .map(([name, team, position, overall]) => ({
+      league: file.league,
+      game: file.game,
+      name,
+      team,
+      position,
+      overall,
+      source: file.source,
+    }));
+  if (rows.length < IMPORT_MIN_PLAYERS)
+    throw new Error(`Only ${rows.length} players in the file, so the old ratings were kept`);
+  const at = Number.isNaN(Date.parse(file.readAt)) ? now.toISOString() : new Date(file.readAt).toISOString();
+  return saveRatings(db, file.league, rows, at);
 }
 
 /** "Los Angeles Clippers" and "LA Clippers" are the same team: compare the nickname. */
@@ -120,7 +167,14 @@ export function ratingFor(db: Db, league: League, name: string, team: string | n
     .from(gameRatings)
     .where(and(eq(gameRatings.league, league), eq(gameRatings.nameKey, key)))
     .all();
-  let hit = exact.length === 1 ? exact[0] : exact.find((r) => sameTeam(r.team, team));
+  // the same player can come from two sources (2K's Top 100 and the full rosters): keep the newest per team
+  const byTeam = new Map<string, (typeof exact)[number]>();
+  for (const r of exact.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))) {
+    const k = r.team ? nickname(r.team) : "";
+    if (!byTeam.has(k)) byTeam.set(k, r);
+  }
+  const people = [...byTeam.values()];
+  let hit = people.length === 1 ? people[0] : people.find((r) => sameTeam(r.team, team));
   if (!hit && exact.length === 0 && team) {
     const [first = "", ...rest] = normName(name).split(" ");
     const last = rest.join("");
@@ -134,8 +188,9 @@ export function ratingFor(db: Db, league: League, name: string, team: string | n
         const [f = "", ...l] = normName(r.name).split(" ");
         if (!last || l.join("") !== last) return false;
         return f.startsWith(first) || first.startsWith(f);
-      });
-    if (near.length === 1) hit = near[0];
+      })
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    if (new Set(near.map((r) => r.nameKey)).size === 1) hit = near[0];
   }
   if (!hit) return null;
   return { game: hit.game, overall: hit.overall, source: hit.source, updatedAt: hit.updatedAt };
