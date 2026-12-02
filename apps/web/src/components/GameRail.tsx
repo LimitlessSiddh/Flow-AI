@@ -11,15 +11,18 @@ export function GameRail({
   past,
   tz,
   onGame,
+  matches,
 }: {
   board: Board;
+  /** while searching: matching plays per game id */
+  matches?: Map<string, number>;
   league: string;
   game: string;
   past: boolean;
   tz: string;
   onGame: (id: string) => void;
 }) {
-  const games = railGames(board, league);
+  const games = railGames(board, league, matches);
   const plays = (g: BoardGame) => gamePlays(board, g, past);
   const rail = useRef<HTMLElement>(null);
 
@@ -38,6 +41,12 @@ export function GameRail({
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollTo({ left: to, behavior: calm ? "auto" : "smooth" });
   }, [game, league]);
+  // a new search starts the strip at the front, where the matching games are
+  const searching = !!matches;
+  useEffect(() => {
+    rail.current?.scrollTo({ left: 0 });
+  }, [searching, matches?.size]);
+  const total = matches ? [...matches.values()].reduce((a, b) => a + b, 0) : 0;
 
   if (!board.games.length) return null;
   return (
@@ -49,7 +58,15 @@ export function GameRail({
           </span>
           <span className="g-teams">All games</span>
           <span className="g-n">
-            {games.length} game{games.length === 1 ? "" : "s"}
+            {matches ? (
+              <>
+                <b>{total}</b> {total === 1 ? "match" : "matches"}
+              </>
+            ) : (
+              <>
+                {games.length} game{games.length === 1 ? "" : "s"}
+              </>
+            )}
           </span>
         </button>
         {games.map((g) => {
@@ -57,8 +74,14 @@ export function GameRail({
           const settled = ps.filter((p) => p.result && !p.result.push);
           const won = settled.filter((p) => p.result!.won).length;
           const final = g.status === "final";
+          const m = matches?.get(g.id) ?? 0;
           return (
-            <button key={g.id} className="game" aria-pressed={game === g.id} onClick={() => onGame(g.id)}>
+            <button
+              key={g.id}
+              className={`game ${matches && !m ? "dim" : ""}`}
+              aria-pressed={game === g.id}
+              onClick={() => onGame(g.id)}
+            >
               <span className="g-top">
                 <span>{g.league}</span>
                 <span>
@@ -77,7 +100,15 @@ export function GameRail({
                 {g.home.code}
               </span>
               <span className="g-n">
-                {!ps.length ? (
+                {matches ? (
+                  m ? (
+                    <>
+                      <b>{m}</b> {m === 1 ? "match" : "matches"}
+                    </>
+                  ) : (
+                    "No matches"
+                  )
+                ) : !ps.length ? (
                   "No plays"
                 ) : past && settled.length ? (
                   <>

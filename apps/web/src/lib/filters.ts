@@ -40,19 +40,27 @@ export const gamePlays = (board: Board, g: BoardGame, past: boolean) =>
   visiblePlays(board, past).filter((p) => p.gameId === g.id);
 
 /** Games for the strip, in a fixed order (start time, then id) so refreshes never swap cards. */
-export const railGames = (board: Board, league: string) =>
+export const railGames = (board: Board, league: string, matches?: Map<string, number>) =>
   board.games
-    .filter((g) => league === "All" || g.league === league)
-    .sort((a, b) => a.startTime.localeCompare(b.startTime) || a.id.localeCompare(b.id));
+    .filter((g) => matches || league === "All" || g.league === league)
+    .sort(
+      (a, b) =>
+        // while searching, games with matches come first so nobody scrolls for them
+        (matches ? Number(!matches.get(a.id)) - Number(!matches.get(b.id)) : 0) ||
+        a.startTime.localeCompare(b.startTime) ||
+        a.id.localeCompare(b.id),
+    );
 
 /** Picking a game keeps the sport the person chose. */
 export const pickGame = (id: string): Partial<FilterState> => ({ game: id });
 
-export function filterPlays(board: Board, f: FilterState, past: boolean): PlaySummary[] {
+/** `only`: the ids a search matched. A search looks across every sport, so the sport tab is skipped. */
+export function filterPlays(board: Board, f: FilterState, past: boolean, only?: Set<string>): PlaySummary[] {
   const start = new Map(board.games.map((g) => [g.id, g.startTime]));
   const league = new Map(board.games.map((g) => [g.id, g.league]));
   let r = visiblePlays(board, past);
-  if (f.league !== "All") r = r.filter((p) => (league.get(p.gameId) ?? p.league) === f.league);
+  if (only) r = r.filter((p) => only.has(p.id));
+  else if (f.league !== "All") r = r.filter((p) => (league.get(p.gameId) ?? p.league) === f.league);
   if (f.game !== "all") r = r.filter((p) => p.gameId === f.game);
   if (f.market !== "all") r = r.filter((p) => p.kind === f.market);
   if (f.lines !== "all") r = r.filter((p) => p.lineSource === f.lines);

@@ -1,11 +1,30 @@
 import type { FilterState } from "../lib/filters";
 
-export function Filters({ f, set }: { f: FilterState; set: (p: Partial<FilterState>) => void }) {
+export function Filters({
+  f,
+  set,
+  searching = false,
+}: {
+  f: FilterState;
+  set: (p: Partial<FilterState>) => void;
+  /** a search looks across every sport, so the sport tabs rest while it's on */
+  searching?: boolean;
+}) {
   return (
     <div className="filters">
-      <div className="tabs" role="group" aria-label="League">
+      <div
+        className="tabs"
+        role="group"
+        aria-label="League"
+        title={searching ? "Search looks at every sport. Clear it to pick one." : undefined}
+      >
         {["All", "NBA", "NFL", "NHL"].map((l) => (
-          <button key={l} aria-pressed={f.league === l} onClick={() => set({ league: l, game: "all" })}>
+          <button
+            key={l}
+            aria-pressed={searching ? l === "All" : f.league === l}
+            disabled={searching}
+            onClick={() => set({ league: l, game: "all" })}
+          >
             {l}
           </button>
         ))}
