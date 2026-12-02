@@ -347,7 +347,7 @@ describe("video game ratings on the play detail", () => {
       team: "Nowhere",
       position: null,
       overall: 60,
-      source: "2kratings.com",
+      source: "NBA 2K",
     }));
     const ratings = async (lg: string) =>
       lg === "NBA"
@@ -366,7 +366,7 @@ describe("video game ratings on the play detail", () => {
     expect(getPlay(db, prop.id, o)!.rating).toMatchObject({
       game: "NBA 2K27",
       overall: 87,
-      source: "2kratings.com",
+      source: "NBA 2K",
     });
     const ml = board.plays.find((p) => p.kind === "moneyline")!;
     expect(getPlay(db, ml.id, o)!.rating).toBeNull();

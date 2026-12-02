@@ -91,7 +91,7 @@ export interface PlayerRating {
   /** e.g. "NBA 2K27", "Madden NFL 27", "NHL 27" */
   game: string;
   overall: number;
-  /** who published it, e.g. "EA SPORTS", "2kratings.com" */
+  /** who published it, e.g. "EA SPORTS", "NBA 2K" */
   source: string;
   updatedAt: string;
 }

@@ -1,5 +1,5 @@
 import type { League } from "@flow/core";
-import { fetchText, mapLimit, SourceError } from "../http.js";
+import { fetchText, mapLimit } from "../http.js";
 
 /**
  * Video game overall ratings (NBA 2K, Madden, EA NHL), for showing next to a player's name.
@@ -8,7 +8,8 @@ import { fetchText, mapLimit, SourceError } from "../http.js";
  * Free public sources, read a few times a week and kept in Flow's database:
  * - Madden and NHL: EA's own ratings pages (ea.com/games/<game>/ratings). Madden lists every player;
  *   EA publishes only the top 300 or so for NHL, so depth players have no NHL rating.
- * - NBA 2K: 2kratings.com team pages. 2K publishes only its top 100 itself; 2kratings tracks the full rosters.
+ * - NBA 2K: 2K's own Top 100 page. 2K publishes no full list, and the fan sites that have one refuse
+ *   automated requests, so only the top 100 players have an NBA 2K rating.
  */
 export interface GameRating {
   league: League;
@@ -18,12 +19,12 @@ export interface GameRating {
   team: string | null;
   position: string | null;
   overall: number;
-  /** Who published it, e.g. "EA SPORTS", "2kratings.com" */
+  /** Who published it, e.g. "EA SPORTS", "NBA 2K" */
   source: string;
 }
 
 export const RATING_SOURCES: Record<League, { source: string; url: string }> = {
-  NBA: { source: "2kratings.com", url: "https://www.2kratings.com" },
+  NBA: { source: "NBA 2K", url: "https://nba.2k.com" },
   NFL: { source: "EA SPORTS", url: "https://www.ea.com/games/madden-nfl/ratings" },
   NHL: { source: "EA SPORTS", url: "https://www.ea.com/games/nhl/ratings" },
 };
@@ -95,62 +96,46 @@ export async function fetchEaRatings(league: League, opts: { ttl?: number } = {}
   return [...first.items, ...rest.flat()];
 }
 
-// ---------------------------------------------------------------- 2kratings.com (NBA 2K)
+// ---------------------------------------------------------------- NBA 2K (official top 100)
 
-export const NBA_2K_TEAMS = [
-  "atlanta-hawks", "boston-celtics", "brooklyn-nets", "charlotte-hornets", "chicago-bulls",
-  "cleveland-cavaliers", "dallas-mavericks", "denver-nuggets", "detroit-pistons", "golden-state-warriors",
-  "houston-rockets", "indiana-pacers", "los-angeles-clippers", "los-angeles-lakers", "memphis-grizzlies",
-  "miami-heat", "milwaukee-bucks", "minnesota-timberwolves", "new-orleans-pelicans", "new-york-knicks",
-  "oklahoma-city-thunder", "orlando-magic", "philadelphia-76ers", "phoenix-suns", "portland-trail-blazers",
-  "sacramento-kings", "san-antonio-spurs", "toronto-raptors", "utah-jazz", "washington-wizards",
-]; // prettier-ignore
+/** The NBA 2K edition for a date: the game for a season comes out in September, so Dec 2026 is NBA 2K27. */
+export function nba2kEdition(d: Date): number {
+  return ((d.getUTCMonth() >= 7 ? d.getUTCFullYear() + 1 : d.getUTCFullYear()) % 100) as number;
+}
 
 /**
- * A 2kratings.com team page. The first table is the current roster; later tables are classic and all-time
- * teams, which are skipped.
+ * 2K's own Top 100 page (nba.2k.com/2k27/top-100-ratings/), updated through the season. The table is in the
+ * page's serialized props as a run of text cells: rank, player, "97 OVR", each player row led by a team logo
+ * whose file name carries the team ("OKC_Oklahoma_City_Thunder.svg").
  */
-export function parse2kTeamPage(html: string): GameRating[] {
-  const title = decodeEntities(html.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? "");
-  // "Toronto Raptors NBA 2K27 Roster | 2K Ratings"
-  const tm = title.match(/^(.*?)\s+(NBA 2K\d+)\s+Roster/i);
-  const team = tm?.[1]?.trim() || null;
-  const game = tm?.[2]?.replace(/\s+/g, " ").replace(/2k/i, "2K") ?? "NBA 2K";
-  const table = html.match(/<table[\s\S]*?<\/table>/)?.[0];
-  if (!table) throw new Error("2kratings team page has no roster table (the page layout may have changed)");
+export function parse2kTop100(html: string): GameRating[] {
+  const raw = decodeEntities(html);
+  const title = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/)?.[1] ?? "";
+  const game = title.match(/NBA 2K\d+/i)?.[0].replace(/2k/i, "2K") ?? "NBA 2K";
+  const tokens = [...raw.matchAll(/"text":\[0,"((?:[^"\\]|\\.)*)"\]|\/([A-Z0-9]{2,4})_([A-Za-z0-9_]+)\.svg/g)];
   const out: GameRating[] = [];
-  for (const row of table.split(/<tr[\s>]/).slice(1)) {
-    const name = row.match(/class="player-name"[^>]*data-full="([^"]+)"/)?.[1];
-    const ovr = row.match(/class="attribute-box[^"]*"[^>]*>\s*(\d{2})\s*</)?.[1];
-    if (!name || !ovr) continue;
-    const pos = row.match(/href="\/lists\/[a-z-]+"[^>]*title="[^"]*(?:Guard|Forward|Center)"[^>]*>([A-Z]{1,2})</)?.[1];
-    out.push({
-      league: "NBA",
-      game,
-      name: decodeEntities(name).trim(),
-      team,
-      position: pos ?? null,
-      overall: Number(ovr),
-      source: RATING_SOURCES.NBA.source,
-    });
+  let team: string | null = null;
+  let prev: string | null = null;
+  for (const t of tokens) {
+    if (t[3]) {
+      team = t[3].replace(/_/g, " ");
+      continue;
+    }
+    const text = (t[1] ?? "").replace(/\\(.)/g, "$1").trim();
+    const ovr = text.match(/^(\d{2})\s*OVR$/i);
+    if (ovr && prev && !/^\d+$/.test(prev)) {
+      out.push({ league: "NBA", game, name: prev, team, position: null, overall: Number(ovr[1]), source: "NBA 2K" });
+      team = null;
+    }
+    prev = text;
   }
   return out;
 }
 
-export async function fetch2kRatings(opts: { ttl?: number } = {}): Promise<GameRating[]> {
-  const failed: string[] = [];
-  const teams = await mapLimit(NBA_2K_TEAMS, 2, async (slug) => {
-    try {
-      return parse2kTeamPage(await fetchText(`https://www.2kratings.com/teams/${slug}`, { ttl: opts.ttl ?? 0 }));
-    } catch {
-      failed.push(slug);
-      return [];
-    }
-  });
-  // a few missing teams is fine; most missing means the site is down or changed
-  if (failed.length > NBA_2K_TEAMS.length / 2)
-    throw new SourceError(`2kratings.com failed for ${failed.length} teams`, "https://www.2kratings.com");
-  return teams.flat();
+export async function fetch2kRatings(opts: { ttl?: number; now?: Date } = {}): Promise<GameRating[]> {
+  const ed = nba2kEdition(opts.now ?? new Date());
+  const html = await fetchText(`https://nba.2k.com/2k${ed}/top-100-ratings/`, { ttl: opts.ttl ?? 0, timeoutMs: 30000 });
+  return parse2kTop100(html);
 }
 
 /** Every rating for a league from its free source. */

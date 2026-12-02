@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { nameKey } from "../names.js";
-import { parse2kTeamPage, parseEaRatingsPage } from "./ratings.js";
+import { nba2kEdition, parse2kTop100, parseEaRatingsPage } from "./ratings.js";
 
-// Trimmed copies of the real pages (Dec 2026): EA's ratings list and a 2kratings.com team page.
+// Trimmed copies of the real pages (Dec 2026): EA's ratings list and 2K's Top 100.
 
 const eaPage = (title: string, items: unknown[], total: number) =>
   `<html><head><title>${title}</title></head><body><div id="__next"></div>` +
@@ -68,32 +68,35 @@ describe("EA ratings", () => {
   });
 });
 
-const row2k = (name: string, ovr: number, pos: string, title: string) => `
-<tr data-shot-3pt="88"><td class="counter" data-sort="1">1.</td><td data-sort="x"><div class="entries">
- <a href="https://www.2kratings.com/x"> <span class="entry-bg mr-1"> <img class="entry-photo" alt="${name}"></span></a>
- <span class="entry-font ml-1"> <a href="https://www.2kratings.com/x" title="${name}" class="player-name" data-full="${name}" data-short="${name}"> ${name} </a> </span>
- <br> <span class="entry-subtext-font"> <a href="/lists/${title.toLowerCase().replace(" ", "-")}" title="${title}">${pos}</a> | <a href="/lists/6-7-height" title="6'7&quot; Players">6'7"</a></span></div></td>
-<td data-sort="${ovr}"><div class="rating-updated"> <span data-order="${ovr}.00" class="attribute-box diamond">${ovr}</span></div></td>
-<td class="list-col2-cell" data-sort="88">88</td></tr>`;
+// 2K's Top 100 page keeps its table in serialized props, HTML-escaped, like this.
+const cell = (text: string) => `[0,{"content":[1,[[0,{"as":[0,"p"],"text":[0,"${text}"]}]]]}]`;
+const logo = (file: string) =>
+  `[0,{"content":[1,[[0,{"avImage":[0,{"type":[0,"image"],"srcDesktop":[0,"//assets.2k.com/x/y/${file}.svg"]}]}],`;
+const row = (rank: number, team: string, name: string, ovr: number) =>
+  `[0,{"cells":[1,[${cell(String(rank))},${logo(team)}[0,{"as":[0,"p"],"text":[0,"${name}"]}]]]}],${cell(`${ovr} OVR`)}]]]}]`;
+const top100 = (rows: string[]) =>
+  `<html><head><title>Top 100 Player Ratings | NBA 2K27</title></head><body>` +
+  `<astro-island props="${`{"headRows":[${cell("No.")},${cell("Player")},${cell("Rating")}],"bodyRows":[1,[${rows.join(",")}]]}`.replace(/"/g, "&quot;")}"></astro-island></body></html>`;
 
-describe("2kratings team page", () => {
-  it("reads the current roster only, with the team and game from the title", () => {
-    const html = `<html><head><title>Toronto Raptors NBA 2K27 Roster | 2K Ratings</title></head><body>
-      <table><thead><tr><th>#</th><th>Player</th><th>OVR</th></tr></thead><tbody>
-      ${row2k("Scottie Barnes", 88, "PF", "Power Forward")}
-      ${row2k("R.J. Barrett", 83, "SF", "Small Forward")}
-      ${row2k("Ja&#8217;Kobe Walter", 78, "SG", "Shooting Guard")}
-      <tr class="ad"><td colspan="5">ad</td></tr>
-      </tbody></table>
-      <table><tbody>${row2k("Vince Carter", 95, "SG", "Shooting Guard")}</tbody></table>
-    </body></html>`;
-    const r = parse2kTeamPage(html);
-    expect(r.map((x) => [x.name, x.overall, x.position])).toEqual([
-      ["Scottie Barnes", 88, "PF"],
-      ["R.J. Barrett", 83, "SF"],
-      ["Ja’Kobe Walter", 78, "SG"],
+describe("NBA 2K top 100", () => {
+  it("reads rank, player, team and overall from 2K's page", () => {
+    const html = top100([
+      row(1, "OKC_Oklahoma_City_Thunder", "Shai Gilgeous-Alexander", 97),
+      row(3, "DEN_Denver_Nuggets", "Nikola Jokić", 97),
+      row(16, "PHI_Philadelphia_76ers", "LeBron James", 92),
     ]);
-    expect(r[0]).toMatchObject({ league: "NBA", game: "NBA 2K27", team: "Toronto Raptors", source: "2kratings.com" });
+    expect(parse2kTop100(html).map((x) => [x.name, x.team, x.overall])).toEqual([
+      ["Shai Gilgeous-Alexander", "Oklahoma City Thunder", 97],
+      ["Nikola Jokić", "Denver Nuggets", 97],
+      ["LeBron James", "Philadelphia 76ers", 92],
+    ]);
+    expect(parse2kTop100(html)[0]).toMatchObject({ league: "NBA", game: "NBA 2K27", source: "NBA 2K" });
+  });
+
+  it("picks the edition from the date", () => {
+    expect(nba2kEdition(new Date("2026-12-02"))).toBe(27);
+    expect(nba2kEdition(new Date("2027-03-01"))).toBe(27);
+    expect(nba2kEdition(new Date("2027-09-10"))).toBe(28);
   });
 });
 

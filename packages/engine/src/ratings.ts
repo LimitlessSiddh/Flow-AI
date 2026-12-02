@@ -12,7 +12,7 @@ export type RatingsFetcher = (league: League) => Promise<GameRating[]>;
 
 export const RATINGS_MAX_AGE_HOURS = 72;
 /** A page that suddenly returns only a handful of players is broken; keep the old ratings instead. */
-const MIN_PLAYERS: Record<League, number> = { NBA: 200, NFL: 500, NHL: 100 };
+const MIN_PLAYERS: Record<League, number> = { NBA: 80, NFL: 500, NHL: 100 };
 
 export interface RatingsRefresh {
   league: League;
