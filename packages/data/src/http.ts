@@ -30,17 +30,35 @@ export function setCacheDir(dir: string | null) {
 const USER_AGENT = "flow-research/0.1 (personal research tool)";
 
 export async function fetchJson<T = unknown>(url: string, opts: FetchOptions = {}): Promise<T> {
+  return fetchBody(url, opts, "json") as Promise<T>;
+}
+
+/**
+ * A web page as text. Used for public rating pages that have no JSON feed.
+ * Sends a normal browser user agent, since some public pages refuse unknown clients.
+ */
+export async function fetchText(url: string, opts: FetchOptions = {}): Promise<string> {
+  return fetchBody(url, opts, "text") as Promise<string>;
+}
+
+const BROWSER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+
+async function fetchBody(url: string, opts: FetchOptions, kind: "json" | "text"): Promise<unknown> {
   const { ttl = 0, timeoutMs = 15000, retries = 2 } = opts;
   const key = cacheDir && ttl > 0 ? join(cacheDir, hashKey(url) + ".json") : null;
   if (key) {
     const hit = await readCache(key, ttl);
-    if (hit !== undefined) return hit as T;
+    if (hit !== undefined) return hit;
   }
   let lastErr: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const res = await fetch(url, {
-        headers: { "user-agent": USER_AGENT, accept: "application/json" },
+        headers:
+          kind === "json"
+            ? { "user-agent": USER_AGENT, accept: "application/json" }
+            : { "user-agent": BROWSER_AGENT, accept: "text/html,application/xhtml+xml" },
         signal: AbortSignal.timeout(timeoutMs),
       });
       opts.onHeaders?.(res.headers);
@@ -49,7 +67,7 @@ export async function fetchJson<T = unknown>(url: string, opts: FetchOptions = {
         throw new SourceError(`Refused (${res.status})`, redact(url), res.status);
       if (res.status === 429 || res.status >= 500) throw new SourceError(`HTTP ${res.status}`, redact(url), res.status);
       if (!res.ok) throw new SourceError(`HTTP ${res.status}`, redact(url), res.status);
-      const body = (await res.json()) as T;
+      const body: unknown = kind === "json" ? await res.json() : await res.text();
       if (key) await writeCache(key, body);
       return body;
     } catch (e) {

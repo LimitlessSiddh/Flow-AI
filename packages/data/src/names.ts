@@ -26,3 +26,8 @@ export function sameName(a: string, b: string): boolean {
 export function findByName<T extends { name: string }>(items: T[], name: string): T | undefined {
   return items.find((p) => normName(p.name) === normName(name)) ?? items.find((p) => sameName(p.name, name));
 }
+
+/** A name with spaces and punctuation gone, so "R.J. Barrett", "RJ Barrett" and "Ja’Kobe"/"Jakobe" match. */
+export function nameKey(s: string): string {
+  return normName(s).replace(/ /g, "");
+}

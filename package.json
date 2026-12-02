@@ -19,6 +19,7 @@
     "schedule": "pnpm --filter @flow/worker run schedule",
     "record": "pnpm --filter @flow/worker run record",
     "picks": "pnpm --filter @flow/worker run picks",
+    "ratings": "pnpm --filter @flow/worker run ratings",
     "health": "pnpm --filter @flow/worker run doctor",
     "db:migrate": "pnpm --filter @flow/db migrate",
     "build": "pnpm -r build",

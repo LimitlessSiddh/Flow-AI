@@ -4,6 +4,7 @@ export * from "./names.js";
 export { EspnSource, parseEspnGamelog } from "./espn/espn.js";
 export { NhlSource, parseNhlGameLog, toiMinutes } from "./nhl/nhl.js";
 export * from "./odds/oddsApi.js";
+export * from "./ratings/ratings.js";
 
 import type { League } from "@flow/core";
 import { EspnSource } from "./espn/espn.js";

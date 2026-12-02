@@ -12,6 +12,7 @@ import {
   type League,
 } from "@flow/core";
 import {
+  fetchRatings,
   findByName,
   leagueSources,
   mapLimit,
@@ -57,6 +58,7 @@ import {
   type Scored,
 } from "./analyze.js";
 import type { Config } from "./config.js";
+import { refreshRatings, type RatingsFetcher } from "./ratings.js";
 import { espnGameLines } from "./espnOdds.js";
 import { estimatedMarkets, pricedKey } from "./estimate.js";
 import { MANUAL_BOOK } from "./ids.js";
@@ -71,6 +73,8 @@ export interface ScanDeps {
   espnLines: typeof espnGameLines;
   research: ResearchProvider | null;
   now: () => Date;
+  /** Video game ratings (2K, Madden, NHL). Left out in tests. */
+  ratings?: RatingsFetcher;
 }
 
 export function defaultDeps(cfg: Config): ScanDeps {
@@ -81,6 +85,7 @@ export function defaultDeps(cfg: Config): ScanDeps {
     espnLines: espnGameLines,
     research: makeProvider(cfg.researchProvider),
     now: () => new Date(),
+    ratings: (lg) => fetchRatings(lg),
   };
 }
 
@@ -120,6 +125,10 @@ export async function runScan(
 
   try {
     const leagues = opts.leagues ?? [...LEAGUES];
+    // Video game ratings refresh in the background every few days; they never hold up or fail a scan.
+    const ratingsJob = deps.ratings
+      ? refreshRatings(db, deps.ratings, { leagues, now: deps.now }).catch(() => [])
+      : Promise.resolve([]);
     // 1. Slate
     const slate: Game[] = [];
     for (const lg of leagues) {
@@ -268,6 +277,10 @@ export async function runScan(
     refreshFlags(db, date, bookOrder, deps.now());
     const kept = snapshotDate(db, date, { bookOrder, preferredBook: cfg.preferredBook }, deps.now());
     step(`Saved ${kept} plays to Flow's history`);
+    for (const r of await ratingsJob) {
+      if (r.status === "updated") step(`${r.league}: ${r.count} ${r.game ?? "video game"} ratings updated`);
+      if (r.status === "failed") step(`${r.league}: video game ratings not updated (${r.error})`, "warn");
+    }
     db.update(scans)
       .set({
         status: "done",

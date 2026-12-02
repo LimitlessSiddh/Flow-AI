@@ -86,7 +86,18 @@ export interface PlaySummary {
   pick: { id: string; odds: number | null; outcome: Outcome | null } | null;
   result: { won: boolean | null; push: boolean; value: number | null } | null;
 }
+/** A player's overall in their league's video game (NBA 2K, Madden, EA NHL). Reference only. */
+export interface PlayerRating {
+  /** e.g. "NBA 2K27", "Madden NFL 27", "NHL 27" */
+  game: string;
+  overall: number;
+  /** who published it, e.g. "EA SPORTS", "NBA 2K" */
+  source: string;
+  updatedAt: string;
+}
 export interface PlayDetail extends PlaySummary {
+  /** player props only; null when the game has no rating for this player */
+  rating: PlayerRating | null;
   read: string | null;
   counter: string | null;
   availability: { status: string; text: string } | null;

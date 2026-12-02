@@ -14,7 +14,8 @@
     "record": "tsx src/cli.ts record",
     "picks": "tsx src/cli.ts picks",
     "grade": "tsx src/cli.ts grade",
-    "schedule": "tsx src/cli.ts schedule"
+    "schedule": "tsx src/cli.ts schedule",
+    "ratings": "tsx src/cli.ts ratings"
   },
   "dependencies": {
     "@flow/core": "workspace:*",
