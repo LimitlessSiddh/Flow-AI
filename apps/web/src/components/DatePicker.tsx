@@ -61,7 +61,12 @@ export function DatePicker({
       const box = ref.current.getBoundingClientRect();
       const c = e.currentTarget.getBoundingClientRect();
       const below = c.top - box.top < 120; // top rows: open under the day so it stays inside the calendar
-      setPeek({ iso, x: c.left - box.left + c.width / 2, y: below ? c.bottom - box.top : c.top - box.top, below });
+      setPeek({
+        iso,
+        x: c.left - box.left + c.width / 2,
+        y: below ? c.bottom - box.top : c.top - box.top,
+        below,
+      });
     };
     const hide = () => setPeek((p) => (p?.iso === iso ? null : p));
     cells.push(
@@ -132,8 +137,8 @@ export function DatePicker({
       </div>
       {peek && byDay.get(peek.iso) && <DayPeek iso={peek.iso} s={byDay.get(peek.iso)!} at={peek} />}
       <div className="cal-note">
-        Bold days have plays. <span className="up">Green</span> and <span className="down">red</span> days
-        are when your picks made or lost money.
+        Bold days have plays. <span className="up">Green</span> and <span className="down">red</span> days are
+        when your picks made or lost money.
       </div>
     </div>
   );
@@ -142,13 +147,22 @@ export function DatePicker({
 /** One line for screen readers: the same facts as the hover card. */
 function dayLine(s: DaySummary): string {
   const parts = [];
-  if (s.picks) parts.push(`your picks ${s.picks.won}–${s.picks.lost}${s.profit ? `, ${fmtMoney(s.profit)}` : ""}`);
+  if (s.picks)
+    parts.push(`your picks ${s.picks.won}–${s.picks.lost}${s.profit ? `, ${fmtMoney(s.profit)}` : ""}`);
   if (s.plays) parts.push(`${s.plays} Flow plays${s.won + s.lost ? `, went ${s.won}–${s.lost}` : ""}`);
   return parts.join("; ");
 }
 
 /** The hover card over a day: how your picks and Flow's plays did. */
-function DayPeek({ iso, s, at }: { iso: string; s: DaySummary; at: { x: number; y: number; below: boolean } }) {
+function DayPeek({
+  iso,
+  s,
+  at,
+}: {
+  iso: string;
+  s: DaySummary;
+  at: { x: number; y: number; below: boolean };
+}) {
   const p = s.picks;
   const tone = s.profit ? (s.profit > 0 ? "up" : "down") : "";
   const x = Math.max(PEEK_W / 2 + 6, Math.min(at.x, 300 - PEEK_W / 2 - 6)); // stay inside the calendar
@@ -163,10 +177,10 @@ function DayPeek({ iso, s, at }: { iso: string; s: DaySummary; at: { x: number; 
       {p && (
         <div className="cal-peek-row main">
           <span>Your picks</span>
-          <span className="peek-rec">
-            {p.won + p.lost ? `${p.won}–${p.lost}` : "—"}
-          </span>
-          <b className={`peek-money ${tone}`}>{s.profit == null ? "—" : s.profit === 0 ? "Even" : fmtMoney(s.profit)}</b>
+          <span className="peek-rec">{p.won + p.lost ? `${p.won}–${p.lost}` : "—"}</span>
+          <b className={`peek-money ${tone}`}>
+            {s.profit == null ? "—" : s.profit === 0 ? "Even" : fmtMoney(s.profit)}
+          </b>
         </div>
       )}
       {p?.pending ? <div className="cal-peek-sub">{p.pending} still waiting on results</div> : null}

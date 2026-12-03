@@ -362,11 +362,7 @@ function flowNumbersFromModel(cur: PickRow, line: number | null, odds: number | 
  * Picks Flow never had a play for stay empty. Returns how many picks got numbers.
  */
 export function fillPickChances(db: Db, now = new Date()): { filled: number; missing: number } {
-  const blank = db
-    .select()
-    .from(picksT)
-    .where(isNull(picksT.model))
-    .all();
+  const blank = db.select().from(picksT).where(isNull(picksT.model)).all();
   let filled = 0;
   for (const p of blank) {
     const play = boardPlayFor(db, p);
