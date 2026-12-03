@@ -610,7 +610,16 @@ function DayBets({
               <small>{p.league}</small>
             </span>
             <span>{p.odds != null ? fmtOdds(p.odds, fmt) : <span className="na">Not entered</span>}</span>
-            <span>{p.estimate != null ? pct0(p.estimate) : <span className="na">—</span>}</span>
+            <span
+              title={
+                p.altFrom != null
+                  ? `Flow redid its chance at your line. The board had ${p.altFrom}.`
+                  : undefined
+              }
+            >
+              {p.estimate != null ? pct0(p.estimate) : <span className="na">—</span>}
+              {p.estimate != null && p.altFrom != null && <small>your line</small>}
+            </span>
             <span className={p.clv == null ? "" : p.clv > 0 ? "pos" : p.clv < 0 ? "neg" : ""}>
               {p.closeOdds != null ? fmtOdds(p.closeOdds, fmt) : <span className="na">—</span>}
               {p.closeOdds != null && p.clv == null && <small>other line</small>}

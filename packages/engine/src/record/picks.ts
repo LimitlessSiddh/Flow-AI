@@ -1,9 +1,18 @@
-import { betValue, flowEstimate, MODEL_VERSION, parseOdds, type League, type PickInput } from "@flow/core";
+import {
+  betValue,
+  chanceAtLine,
+  flowEstimate,
+  MODEL_VERSION,
+  parseOdds,
+  type League,
+  type PickInput,
+} from "@flow/core";
 import { findByName, normName, type Game, type LeagueSource, type Player } from "@flow/data";
 import {
   and,
   eq,
   games as gamesT,
+  isNull,
   picks as picksT,
   plays as playsT,
   userState,
@@ -85,6 +94,7 @@ export function pickFromPlay(db: Db, playId: string, o: BoardOptions, now = new 
     estimate: p.estimate,
     value: p.value,
     modelVersion: MODEL_VERSION,
+    flowLine: p.line,
     source: existing?.source ?? "board",
     note: existing?.note ?? null,
     createdAt: existing?.createdAt ?? at,
@@ -112,8 +122,8 @@ export function logFinalList(db: Db, date: string, o: BoardOptions, now = new Da
 
 /**
  * Log a bet you typed in yourself: one Flow didn't list, or one from a past day.
- * Flow finds the game (and the player, for props). If it had a play on the same market and line, the pick
- * is linked to it and keeps Flow's numbers at your price. With an outcome, the pick counts as graded by you.
+ * Flow finds the game (and the player, for props). If it had a play on the same market, the pick is linked
+ * to it and gets Flow's numbers at your price; on another line, Flow redoes its chance at your line. With an outcome, the pick counts as graded by you.
  */
 export async function logPick(
   db: Db,
@@ -212,7 +222,8 @@ export async function logPick(
     line,
     odds: price?.odds ?? null,
     book: price?.book ?? null,
-    ...flowNumbers(linkPlay ? play : undefined, line, price?.odds ?? null),
+    // a second line on the same market isn't linked, but Flow's numbers still come from that play
+    ...flowNumbers(play, line, price?.odds ?? null),
     source: existing?.source ?? source,
     note: input.note?.trim() || null,
     ...graded,
@@ -248,7 +259,7 @@ export function updatePick(db: Db, id: string, patch: PickPatch, now = new Date(
     );
   }
   if (next.odds !== undefined || next.line !== undefined) {
-    const play = cur.playId ? db.select().from(playsT).where(eq(playsT.id, cur.playId)).get() : undefined;
+    const play = boardPlayFor(db, cur);
     const line = next.line !== undefined ? next.line : cur.line;
     const odds = next.odds !== undefined ? next.odds : cur.odds;
     // without the play (it can leave the board), keep the stored model and recompute at the new price
@@ -281,23 +292,93 @@ export function migrateTrackedPlays(db: Db, o: BoardOptions, now = new Date()): 
   return n;
 }
 
-/** Flow's numbers for a pick: only when the pick is on the same line Flow judged. */
+/**
+ * Flow's numbers for a pick. On the board's line they're the board's; on another line (a safer alt, say)
+ * Flow redoes its chance and signal at your line from the play's stored form. All math is in @flow/core.
+ */
 function flowNumbers(play: PlayRow | undefined, line: number | null, odds: number | null) {
-  const empty = { signal: null, model: null, estimate: null, value: null, modelVersion: null };
-  if (!play) return empty;
-  if (play.kind !== "moneyline" && play.line !== line) return empty;
-  return {
-    signal: play.signal,
-    model: play.model,
-    estimate: flowEstimate(play.model, odds),
-    value: betValue(play.model, odds),
-    modelVersion: MODEL_VERSION,
+  const empty = {
+    signal: null,
+    model: null,
+    estimate: null,
+    value: null,
+    modelVersion: null,
+    flowLine: null,
   };
+  if (!play) return empty;
+  let signal = play.signal;
+  let model = play.model;
+  if (play.kind !== "moneyline" && play.line !== line) {
+    const alt = line == null ? null : chanceAtLine(boardForm(play), line, play.signal);
+    if (!alt) return empty;
+    ({ signal, model } = alt);
+  }
+  return {
+    signal,
+    model,
+    estimate: flowEstimate(model, odds),
+    value: betValue(model, odds),
+    modelVersion: MODEL_VERSION,
+    flowLine: play.line,
+  };
+}
+
+function boardForm(play: PlayRow) {
+  return {
+    league: play.league as League,
+    kind: play.kind as "prop" | "moneyline" | "spread" | "total",
+    side: play.side,
+    line: play.line,
+    model: play.model,
+    log: play.log,
+    seasonGames: play.seasonGames,
+    seasonAvg: play.seasonAvg,
+    seasonRate: play.seasonRate,
+  };
+}
+
+/** The board play for a pick's market: the linked one, else the play for the same market that day. */
+function boardPlayFor(db: Db, pick: PickRow): PlayRow | undefined {
+  const id =
+    pick.playId ??
+    makePlayId({
+      date: pick.date,
+      league: pick.league as League,
+      kind: pick.kind as never,
+      subject: pick.kind === "total" ? (pick.gameId ?? "") : pick.subject,
+      stat: pick.stat,
+      side: pick.side,
+    });
+  return db.select().from(playsT).where(eq(playsT.id, id)).get();
 }
 
 function flowNumbersFromModel(cur: PickRow, line: number | null, odds: number | null) {
   if (cur.model == null || line !== cur.line) return { estimate: null, value: null };
   return { estimate: flowEstimate(cur.model, odds), value: betValue(cur.model, odds) };
+}
+
+/**
+ * Fill in Flow's numbers on picks that have none, from the board play for the same market (any line).
+ * Picks Flow never had a play for stay empty. Returns how many picks got numbers.
+ */
+export function fillPickChances(db: Db, now = new Date()): { filled: number; missing: number } {
+  const blank = db
+    .select()
+    .from(picksT)
+    .where(and(isNull(picksT.signal), isNull(picksT.model)))
+    .all();
+  let filled = 0;
+  for (const p of blank) {
+    const play = boardPlayFor(db, p);
+    const nums = flowNumbers(play, p.line, p.odds);
+    if (nums.model == null && nums.signal == null) continue;
+    db.update(picksT)
+      .set({ ...nums, updatedAt: now.toISOString() })
+      .where(eq(picksT.id, p.id))
+      .run();
+    filled++;
+  }
+  return { filled, missing: blank.length - filled };
 }
 
 async function gamesOn(db: Db, src: LeagueSource, date: string, league: League): Promise<GameRow[]> {

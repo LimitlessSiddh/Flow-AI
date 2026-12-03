@@ -184,6 +184,8 @@ export interface PickView {
   /** Flow's chance at your price */
   estimate: number | null;
   value: number | null;
+  /** the board line Flow judged, when Flow redid its numbers at your (different) line */
+  altFrom: number | null;
   closeOdds: number | null;
   closeLine: number | null;
   closeBook: string | null;

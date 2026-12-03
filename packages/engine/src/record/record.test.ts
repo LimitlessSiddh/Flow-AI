@@ -9,6 +9,7 @@ import { captureCloses } from "./close.js";
 import { snapshotDate } from "./history.js";
 import {
   deletePick,
+  fillPickChances,
   findTeam,
   importPicks,
   logFinalList,
@@ -114,6 +115,64 @@ const cfg = { ...loadConfig({}), estimatedLines: false };
 const o = { bookOrder: ["betway", ...cfg.bookmakers], preferredBook: "Betway" };
 
 describe("My Record", () => {
+  it("redoes Flow's chance for a pick on an alt line", async () => {
+    const h = harness();
+    await runScan(h.db, cfg, DATE, h.deps, { research: false });
+    const prop = getBoard(h.db, DATE, o).plays.find((p) => p.kind === "prop" && p.side === "Over")!;
+    const board = h.db.select().from(playsT).where(eq(playsT.id, prop.id)).get()!;
+    const safer = board.line! - 3;
+    const pick = await logPick(
+      h.db,
+      h.deps.sources,
+      {
+        date: DATE,
+        league: "NBA",
+        kind: "prop",
+        subject: "Marcus Hale",
+        stat: board.stat,
+        side: "Over",
+        line: safer,
+        odds: "-200",
+      },
+      o,
+      h.clock.now,
+    );
+    expect(pick).toMatchObject({ playId: prop.id, line: safer, flowLine: board.line });
+    expect(pick.model!).toBeGreaterThan(board.model!);
+    expect(pick.estimate).not.toBeNull();
+    const view = getRecord(h.db, { view: "picks", from: null, to: DATE }).picks.find(
+      (p) => p.id === pick.id,
+    )!;
+    expect(view.altFrom).toBe(board.line);
+
+    // a second line on the same market isn't linked, but still gets Flow's numbers
+    const second = await logPick(
+      h.db,
+      h.deps.sources,
+      {
+        date: DATE,
+        league: "NBA",
+        kind: "prop",
+        subject: "Marcus Hale",
+        stat: board.stat,
+        side: "Over",
+        line: safer - 2,
+        odds: "-300",
+      },
+      o,
+      h.clock.now,
+    );
+    expect(second.playId).toBeNull();
+    expect(second.model!).toBeGreaterThanOrEqual(pick.model!);
+
+    // picks logged before this existed are filled in once
+    h.db.update(picksT).set({ signal: null, model: null, estimate: null, value: null, flowLine: null }).run();
+    expect(fillPickChances(h.db, h.clock.now)).toEqual({ filled: 2, missing: 0 });
+    const again = h.db.select().from(picksT).where(eq(picksT.id, pick.id)).get()!;
+    expect(again.model).toBeCloseTo(pick.model!, 6);
+    expect(again.flowLine).toBe(board.line);
+  });
+
   it("keeps every play, grades it, and reports the record", async () => {
     const h = harness();
     await runScan(h.db, cfg, DATE, h.deps, { research: false });
