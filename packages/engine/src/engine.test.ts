@@ -237,6 +237,7 @@ describe("scan → board → price → settle", () => {
     const day = datesSummary(db, "2026-11-01", DATE)[0]!;
     expect(day).toMatchObject({ date: DATE, won: 2 });
     expect(day.profit).toBeGreaterThan(0);
+    expect(day.picks).toEqual({ won: 1, lost: 0, pending: 0 });
   });
 
   it("estimates lines for unpriced players, and re-scores at your Betway line", async () => {

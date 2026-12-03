@@ -402,7 +402,14 @@ export function datesSummary(db: Db, from: string, to: string) {
     .where(and(gte(playsT.date, from), lte(playsT.date, to)))
     .all();
   const map = new Map<string, DaySummary>();
-  const blank = (date: string): DaySummary => ({ date, plays: 0, won: 0, lost: 0, profit: null });
+  const blank = (date: string): DaySummary => ({
+    date,
+    plays: 0,
+    won: 0,
+    lost: 0,
+    profit: null,
+    picks: null,
+  });
   for (const r of rows) {
     const d = map.get(r.date) ?? blank(r.date);
     d.plays++;
@@ -420,16 +427,18 @@ export function datesSummary(db: Db, from: string, to: string) {
     .all();
   const units = new Map<string, number>();
   for (const p of picks) {
+    const d = map.get(p.date) ?? blank(p.date);
+    const c = (d.picks ??= { won: 0, lost: 0, pending: 0 });
+    if (!p.outcome) c.pending++;
+    else if (p.outcome === "win") c.won++;
+    else if (p.outcome === "loss") c.lost++;
+    map.set(p.date, d);
     if (!p.outcome) continue;
     const u = profitUnits(p.outcome as Outcome, p.odds);
     if (u == null) continue;
     units.set(p.date, (units.get(p.date) ?? 0) + u);
   }
-  for (const [date, u] of units) {
-    const d = map.get(date) ?? blank(date);
-    d.profit = Math.round(u * STAKE_DOLLARS * 100) / 100;
-    map.set(date, d);
-  }
+  for (const [date, u] of units) map.get(date)!.profit = Math.round(u * STAKE_DOLLARS * 100) / 100;
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
