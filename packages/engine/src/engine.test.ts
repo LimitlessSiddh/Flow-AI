@@ -544,6 +544,20 @@ describe("hit 4 straight beats the rating rule", () => {
   });
 });
 
+describe("a scan after tip-off", () => {
+  it("keeps the plays and left-off list from the earlier scan", async () => {
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, deps());
+    const before = getBoard(db, DATE, o);
+    expect(before.plays.length).toBeGreaterThan(0);
+    // every game has started, so the late scan has nothing to score
+    await runScan(db, cfg, DATE, deps(true));
+    const after = getBoard(db, DATE, o);
+    expect(after.plays.map((p) => p.id).sort()).toEqual(before.plays.map((p) => p.id).sort());
+    expect(after.leftOff).toEqual(before.leftOff);
+  });
+});
+
 describe("research parsing", () => {
   it("trims long text instead of rejecting the whole result", async () => {
     const { ResearchResult } = await import("./research/types.js");

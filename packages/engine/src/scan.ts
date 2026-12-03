@@ -280,7 +280,7 @@ export async function runScan(
     step(`${shown.length} plays made the board`);
 
     // 4. Save (rating-rule plays first, so they're never cut from the left-off list)
-    saveBoard(db, date, scanId, shown, [...ruled, ...skipped]);
+    saveBoard(db, date, scanId, shown, [...ruled, ...skipped], new Set(upcoming.map((g) => g.id)));
 
     // 5. Research the top plays
     if (deps.research && opts.research !== false) {
@@ -522,14 +522,17 @@ function saveBoard(
   scanId: string,
   shown: { m: Market; ev: Evidence; s: Scored; q: Quote[] }[],
   skipped: { market: string; reason: string }[],
+  /** games this scan could score; plays on games that already started stay as they were */
+  open: Set<string>,
 ) {
   db.transaction((tx) => {
     const rows = shown.map((e) => ({ row: toPlayRow(e.m, e.ev, e.s, scanId, "scan"), q: e.q }));
     const keep = new Set(rows.map((r) => r.row.id!));
     // Drop earlier scan plays for this date that didn't come back, unless you saved them or logged a pick.
+    // Plays on games that already started can't come back (the scan skips them), so they always stay.
     // play_history keeps its own copy either way.
     const old = tx
-      .select({ id: playsT.id })
+      .select({ id: playsT.id, gameId: playsT.gameId })
       .from(playsT)
       .where(and(eq(playsT.date, date), eq(playsT.origin, "scan")))
       .all();
@@ -548,7 +551,10 @@ function saveBoard(
         .all()
         .map((r) => r.id),
     ]);
-    const drop = old.map((o) => o.id).filter((id) => !keep.has(id) && !pinned.has(id));
+    const drop = old
+      .filter((o) => open.has(o.gameId))
+      .map((o) => o.id)
+      .filter((id) => !keep.has(id) && !pinned.has(id));
     if (drop.length) tx.delete(playsT).where(inArray(playsT.id, drop)).run();
 
     for (const { row, q } of rows) {
@@ -577,6 +583,8 @@ function saveBoard(
       tx.insert(playsT).values(merged).onConflictDoUpdate({ target: playsT.id, set: merged }).run();
       replaceApiPrices(tx, row.id!, q);
     }
+    // A scan after every game started has nothing new to say: keep the earlier left-off list.
+    if (!open.size) return;
     tx.delete(leftOff).where(eq(leftOff.date, date)).run();
     for (const s of skipped.slice(0, 40))
       tx.insert(leftOff).values({ date, market: s.market, reason: s.reason, scanId }).run();
