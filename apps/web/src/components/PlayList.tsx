@@ -66,6 +66,14 @@ function Row({
           <span className="flag watch">Watch</span>
         </>
       )}
+      {p.streakPass && (
+        <>
+          {" · "}
+          <span className="flag pass" title={p.streakPass}>
+            Beats rating rule
+          </span>
+        </>
+      )}
       {p.star?.stage === "list" && (
         <>
           {" · "}
