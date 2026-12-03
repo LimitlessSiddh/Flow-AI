@@ -51,12 +51,20 @@ export function DatePicker({
     const iso = isoOf(new Date(y, m, d));
     const off = iso > today || parseIso(iso) < min;
     const s = byDay.get(iso);
-    const label = `${fmtDay(iso)}${s ? `, ${s.plays} plays${s.won + s.lost ? `, went ${s.won}–${s.lost}` : ""}` : ""}`;
+    const profit = s?.profit ?? 0;
+    const money = profit > 0 ? "up" : profit < 0 ? "down" : "";
+    const label = [
+      fmtDay(iso),
+      s?.plays ? `${s.plays} plays${s.won + s.lost ? `, went ${s.won}–${s.lost}` : ""}` : "",
+      money ? `your picks ${money} $${Math.abs(profit).toFixed(2)}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
     cells.push(
       <button
         key={iso}
         disabled={off}
-        className={[iso === today ? "today" : "", s ? "has" : ""].join(" ")}
+        className={[iso === today ? "today" : "", s?.plays ? "has" : "", money].join(" ")}
         aria-pressed={iso === date}
         aria-label={label}
         title={label}
@@ -115,7 +123,10 @@ export function DatePicker({
           Yesterday
         </button>
       </div>
-      <div className="cal-note">Days in bold have plays. Pick one to see how they did.</div>
+      <div className="cal-note">
+        Bold days have plays. <span className="up">Green</span> and <span className="down">red</span> days
+        are when your picks made or lost money.
+      </div>
     </div>
   );
 }

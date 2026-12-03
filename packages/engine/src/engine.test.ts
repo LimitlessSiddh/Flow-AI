@@ -234,7 +234,9 @@ describe("scan → board → price → settle", () => {
     expect(settled.plays.find((p) => p.id === prop.id)!.result).toMatchObject({ won: true, value: 29 });
     expect(settled.plays.find((p) => p.kind === "moneyline")!.result?.won).toBe(true);
     expect(settled.week.won).toBe(1);
-    expect(datesSummary(db, "2026-11-01", DATE)[0]).toMatchObject({ date: DATE, won: 2 });
+    const day = datesSummary(db, "2026-11-01", DATE)[0]!;
+    expect(day).toMatchObject({ date: DATE, won: 2 });
+    expect(day.profit).toBeGreaterThan(0);
   });
 
   it("estimates lines for unpriced players, and re-scores at your Betway line", async () => {

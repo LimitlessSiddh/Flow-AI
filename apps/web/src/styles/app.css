@@ -753,3 +753,28 @@ h3 .aside.neg {
   padding: 3px 10px;
   font-size: 12.5px;
 }
+/* calendar days: did your picks make or lose money that day */
+.cal-grid button.up:not([aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--pos) 14%, transparent);
+}
+.cal-grid button.down:not([aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--neg) 14%, transparent);
+}
+.cal-grid button.up:not([aria-pressed="true"]):hover {
+  background: color-mix(in srgb, var(--pos) 24%, transparent);
+}
+.cal-grid button.down:not([aria-pressed="true"]):hover {
+  background: color-mix(in srgb, var(--neg) 24%, transparent);
+}
+.cal-grid button[aria-pressed="true"].up {
+  box-shadow: inset 0 -3px 0 var(--pos);
+}
+.cal-grid button[aria-pressed="true"].down {
+  box-shadow: inset 0 -3px 0 var(--neg);
+}
+.cal-note .up {
+  color: var(--pos);
+}
+.cal-note .down {
+  color: var(--neg);
+}
