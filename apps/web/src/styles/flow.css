@@ -807,6 +807,9 @@ body::before {
 .flag.watch {
   color: var(--watch);
 }
+.flag.pass {
+  color: var(--accent);
+}
 .flag.saved {
   color: var(--fg-2);
 }
@@ -1084,6 +1087,10 @@ details.supp li b {
 .note.watch .ico,
 .note.watch b {
   color: var(--watch);
+}
+.note.pass .ico,
+.note.pass b {
+  color: var(--accent);
 }
 .scores {
   container-type: inline-size;

@@ -4,6 +4,7 @@ import {
   flowEstimate,
   impliedFromAmerican,
   STAR_STAGES,
+  STREAK_OVERRIDE,
   tier,
   valueLabel,
   type Board,
@@ -39,12 +40,14 @@ import {
 } from "@flow/db";
 import { marketLabel } from "./analyze.js";
 import { MANUAL_BOOK } from "./ids.js";
-import { ratingFor } from "./ratings.js";
+import { ratingFor, ratingRuleStatus } from "./ratings.js";
 import { pickPrice } from "./prices.js";
 
 export interface BoardOptions {
   bookOrder: string[];
   preferredBook: string;
+  /** false when RATING_RULE=off, so no play is badged as beating it */
+  ratingRule?: boolean;
 }
 
 function unitFor(p: PlayRow): string {
@@ -73,6 +76,7 @@ function summarize(
   result: { won: boolean | null; push: boolean; value: number | null } | undefined,
   pick: PickRow | undefined,
   o: BoardOptions,
+  streakPass: string | null = null,
 ): PlaySummary {
   const pr = pickPrice(prices, o.bookOrder);
   const value = betValue(p.model, pr?.odds ?? null);
@@ -109,6 +113,7 @@ function summarize(
     isPreferredBook: pr?.book === MANUAL_BOOK,
     watch: p.watch,
     streak: p.streak,
+    streakPass,
     log: p.log,
     windows: p.windows,
     seasonAvg: p.seasonAvg,
@@ -151,6 +156,7 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
       res.find((r) => r.playId === p.id),
       myPicks.find((k) => k.playId === p.id),
       o,
+      streakPassFor(db, p, o),
     ),
   );
   const gameRows = db
@@ -219,7 +225,7 @@ export function getPlay(db: Db, id: string, o: BoardOptions): PlayDetail | null 
   const state = db.select().from(userState).where(eq(userState.playId, id)).get();
   const result = db.select().from(resultsT).where(eq(resultsT.playId, id)).get();
   const pick = db.select().from(picksT).where(eq(picksT.playId, id)).get();
-  const base = summarize(p, prices, state, result, pick, o);
+  const base = summarize(p, prices, state, result, pick, o, streakPassFor(db, p, o));
   const rank = (b: string) =>
     b === MANUAL_BOOK ? -1 : o.bookOrder.indexOf(b) >= 0 ? o.bookOrder.indexOf(b) : 100;
   return {
@@ -402,6 +408,22 @@ export function datesSummary(db: Db, from: string, to: string) {
     map.set(r.date, d);
   }
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Why a prop that breaks the rating rule still shows (it hit 4 straight), or null. */
+function streakPassFor(db: Db, p: PlayRow, o: BoardOptions): string | null {
+  if (o.ratingRule === false || p.kind !== "prop" || p.streak < STREAK_OVERRIDE) return null;
+  const g = db.select().from(gamesT).where(eq(gamesT.id, p.gameId)).get();
+  const team =
+    g && p.team ? (g.home.code === p.team ? g.home.name : g.away.code === p.team ? g.away.name : null) : null;
+  return ratingRuleStatus(db, {
+    league: p.league as League,
+    kind: p.kind,
+    side: p.side,
+    subject: p.subject,
+    teamName: team,
+    streak: p.streak,
+  }).pass;
 }
 
 /** The player's video game rating, using the game's full team name to tell apart players who share a name. */

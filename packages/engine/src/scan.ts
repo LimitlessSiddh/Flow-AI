@@ -58,7 +58,7 @@ import {
   type Scored,
 } from "./analyze.js";
 import type { Config } from "./config.js";
-import { ratingRuleFor, refreshRatings, type RatingsFetcher } from "./ratings.js";
+import { ratingRuleStatus, refreshRatings, type RatingsFetcher } from "./ratings.js";
 import { espnGameLines } from "./espnOdds.js";
 import { estimatedMarkets, pricedKey } from "./estimate.js";
 import { MANUAL_BOOK } from "./ids.js";
@@ -223,6 +223,7 @@ export async function runScan(
     const evaluated: { m: Market; ev: Evidence; s: Scored; q: Quote[] }[] = [];
     const skipped: { market: string; reason: string }[] = [];
     const ruled: { market: string; reason: string }[] = [];
+    let streakPasses = 0;
     const makesBoard = (e: { m: Market; s: Scored; q: Quote[] }) =>
       e.s.signal! >= MIN_SIGNAL_TO_SHOW || showsOnPrice(e.m, e.s, e.q, bookOrder);
     await mapLimit(markets, 4, async (group) => {
@@ -243,13 +244,19 @@ export async function runScan(
       // Rating rule: a side that breaks it can't be the play; the other side still gets its chance.
       const allowed = cfg.ratingRule
         ? scored.filter((o) => {
-            const broke = ratingRuleFor(db, {
+            const { broke, pass } = ratingRuleStatus(db, {
               league: o.m.game.league as League,
               kind: o.m.kind,
               side: o.m.side,
               subject: o.m.subject,
               teamName: teamName(o.m.game, o.m.team),
+              streak: o.s.form.streak,
             });
+            // Hit 4 straight beats the rating rule.
+            if (pass) {
+              if (makesBoard(o)) streakPasses++;
+              return true;
+            }
             if (broke && makesBoard(o))
               ruled.push({ market: describe(o.m), reason: `Rating rule. ${broke.reason}` });
             return !broke;
@@ -269,6 +276,7 @@ export async function runScan(
         reason: `Flow Signal under ${MIN_SIGNAL_TO_SHOW}, so recent form doesn't point either way.`,
       });
     if (ruled.length) step(`Rating rule kept ${ruled.length} plays off the board`);
+    if (streakPasses) step(`${streakPasses} plays hit 4 straight, so the rating rule let them through`);
     step(`${shown.length} plays made the board`);
 
     // 4. Save (rating-rule plays first, so they're never cut from the left-off list)
@@ -680,14 +688,15 @@ export function refreshFlags(db: Db, date: string, bookOrder: string[], now = ne
     // Plays you added by hand, or kept from an earlier scan, can break the rating rule: say so.
     if (p.kind === "prop") {
       const g = db.select().from(gamesT).where(eq(gamesT.id, p.gameId)).get();
-      const broke = ratingRuleFor(db, {
+      const { broke, pass } = ratingRuleStatus(db, {
         league: p.league as League,
         kind: p.kind,
         side: p.side,
         subject: p.subject,
         teamName: g ? teamName(g, p.team) : null,
+        streak: p.streak,
       });
-      if (broke) watch.push(`Breaks your rating rule. ${broke.reason}`);
+      if (broke && !pass) watch.push(`Breaks your rating rule. ${broke.reason}`);
     }
     const quality = evidenceQuality(form, srcs.length, srcs.filter((s) => s.corroborated).length);
     db.update(playsT).set({ watch, quality }).where(eq(playsT.id, p.id)).run();

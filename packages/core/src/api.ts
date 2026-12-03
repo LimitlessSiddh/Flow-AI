@@ -71,6 +71,8 @@ export interface PlaySummary {
   isPreferredBook: boolean;
   watch: string[];
   streak: number;
+  /** set when the play breaks the rating rule but shows anyway because it hit 4 straight: why, in plain words */
+  streakPass: string | null;
   log: { date: string; opponent?: string; value: number | null }[];
   windows: { n: number; avg: number; hits: number }[];
   seasonAvg: number | null;

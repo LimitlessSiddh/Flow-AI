@@ -7,6 +7,7 @@ import {
   CircleAlert,
   CircleCheck,
   Eye,
+  Flame,
   Star,
   TrendingDown,
   X,
@@ -185,6 +186,14 @@ function Detail({
             <span>No price found yet</span>
           )}
         </div>
+        {p.streakPass && (
+          <div className="note pass">
+            <Flame className="ico" />
+            <span>
+              <b>Beats your rating rule.</b> {p.streakPass}
+            </span>
+          </div>
+        )}
         {p.watch.length > 0 && (
           <div className="note watch">
             <Eye className="ico" />
