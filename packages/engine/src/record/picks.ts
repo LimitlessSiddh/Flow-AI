@@ -365,7 +365,8 @@ export function fillPickChances(db: Db, now = new Date()): { filled: number; mis
   const blank = db
     .select()
     .from(picksT)
-    .where(and(isNull(picksT.signal), isNull(picksT.model)))
+    // a signal alone (typed in on import) still needs Flow's chance, so look at the model
+    .where(isNull(picksT.model))
     .all();
   let filled = 0;
   for (const p of blank) {

@@ -166,7 +166,8 @@ describe("My Record", () => {
     expect(second.model!).toBeGreaterThanOrEqual(pick.model!);
 
     // picks logged before this existed are filled in once
-    h.db.update(picksT).set({ signal: null, model: null, estimate: null, value: null, flowLine: null }).run();
+    // one came in with only the board signal typed in
+    h.db.update(picksT).set({ signal: 70, model: null, estimate: null, value: null, flowLine: null }).run();
     expect(fillPickChances(h.db, h.clock.now)).toEqual({ filled: 2, missing: 0 });
     const again = h.db.select().from(picksT).where(eq(picksT.id, pick.id)).get()!;
     expect(again.model).toBeCloseTo(pick.model!, 6);
