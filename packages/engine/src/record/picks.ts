@@ -365,7 +365,7 @@ export function fillPickChances(db: Db, now = new Date()): { filled: number; mis
   const blank = db
     .select()
     .from(picksT)
-    .where(and(isNull(picksT.signal), isNull(picksT.model)))
+    .where(isNull(picksT.model))
     .all();
   let filled = 0;
   for (const p of blank) {
@@ -373,7 +373,8 @@ export function fillPickChances(db: Db, now = new Date()): { filled: number; mis
     const nums = flowNumbers(play, p.line, p.odds);
     if (nums.model == null && nums.signal == null) continue;
     db.update(picksT)
-      .set({ ...nums, updatedAt: now.toISOString() })
+      // a signal typed in at import (the board's) stays; Flow fills the chance around it
+      .set({ ...nums, signal: p.signal ?? nums.signal, updatedAt: now.toISOString() })
       .where(eq(picksT.id, p.id))
       .run();
     filled++;

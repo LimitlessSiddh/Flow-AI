@@ -171,6 +171,14 @@ describe("My Record", () => {
     const again = h.db.select().from(picksT).where(eq(picksT.id, pick.id)).get()!;
     expect(again.model).toBeCloseTo(pick.model!, 6);
     expect(again.flowLine).toBe(board.line);
+
+    // a pick that came in with a signal but no chance gets the chance, and keeps its signal
+    h.db.update(picksT).set({ signal: 42, model: null, estimate: null }).where(eq(picksT.id, pick.id)).run();
+    expect(fillPickChances(h.db, h.clock.now)).toEqual({ filled: 1, missing: 0 });
+    const kept = h.db.select().from(picksT).where(eq(picksT.id, pick.id)).get()!;
+    expect(kept.signal).toBe(42);
+    expect(kept.model).toBeCloseTo(pick.model!, 6);
+    expect(kept.estimate).not.toBeNull();
   });
 
   it("keeps every play, grades it, and reports the record", async () => {
