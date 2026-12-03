@@ -3,13 +3,17 @@ import {
   betValue,
   flowEstimate,
   impliedFromAmerican,
+  profitUnits,
+  STAKE_DOLLARS,
   STAR_STAGES,
   STREAK_OVERRIDE,
   tier,
   valueLabel,
   type Board,
   type BoardGame,
+  type DaySummary,
   type League,
+  type Outcome,
   type PlayDetail,
   type PlayPrice,
   type PlaySummary,
@@ -397,9 +401,17 @@ export function datesSummary(db: Db, from: string, to: string) {
     .leftJoin(resultsT, eq(resultsT.playId, playsT.id))
     .where(and(gte(playsT.date, from), lte(playsT.date, to)))
     .all();
-  const map = new Map<string, { date: string; plays: number; won: number; lost: number }>();
+  const map = new Map<string, DaySummary>();
+  const blank = (date: string): DaySummary => ({
+    date,
+    plays: 0,
+    won: 0,
+    lost: 0,
+    profit: null,
+    picks: null,
+  });
   for (const r of rows) {
-    const d = map.get(r.date) ?? { date: r.date, plays: 0, won: 0, lost: 0 };
+    const d = map.get(r.date) ?? blank(r.date);
     d.plays++;
     if (r.settled && !r.push) {
       if (r.won) d.won++;
@@ -407,6 +419,26 @@ export function datesSummary(db: Db, from: string, to: string) {
     }
     map.set(r.date, d);
   }
+  // your money that day: graded picks with a known price, at the record's stake
+  const picks = db
+    .select({ date: picksT.date, outcome: picksT.outcome, odds: picksT.odds })
+    .from(picksT)
+    .where(and(gte(picksT.date, from), lte(picksT.date, to)))
+    .all();
+  const units = new Map<string, number>();
+  for (const p of picks) {
+    const d = map.get(p.date) ?? blank(p.date);
+    const c = (d.picks ??= { won: 0, lost: 0, pending: 0 });
+    if (!p.outcome) c.pending++;
+    else if (p.outcome === "win") c.won++;
+    else if (p.outcome === "loss") c.lost++;
+    map.set(p.date, d);
+    if (!p.outcome) continue;
+    const u = profitUnits(p.outcome as Outcome, p.odds);
+    if (u == null) continue;
+    units.set(p.date, (units.get(p.date) ?? 0) + u);
+  }
+  for (const [date, u] of units) map.get(date)!.profit = Math.round(u * STAKE_DOLLARS * 100) / 100;
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 

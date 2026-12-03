@@ -131,6 +131,10 @@ export interface DaySummary {
   plays: number;
   won: number;
   lost: number;
+  /** your graded picks that day, in dollars at STAKE_DOLLARS a pick. null = nothing graded with a price */
+  profit: number | null;
+  /** your picks that day. null = you logged none */
+  picks: { won: number; lost: number; pending: number } | null;
 }
 
 export interface StatOption {
