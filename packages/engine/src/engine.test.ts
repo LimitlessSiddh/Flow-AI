@@ -164,6 +164,28 @@ function deps(final = false): ScanDeps {
   };
 }
 
+/** Hale's and Cole's last games miss their lines, so their Overs have no 4-game streak to beat the rating rule. */
+function coolDeps(): ScanDeps {
+  const d = deps();
+  const nba = d.sources.NBA!;
+  return {
+    ...d,
+    sources: {
+      ...d.sources,
+      NBA: {
+        ...nba,
+        playerLog: async (p, before) => {
+          const log = await nba.playerLog(p, before);
+          const last = p.id === hale.id ? 22 : 8;
+          return log.map((g, i) =>
+            i === log.length - 1 ? { ...g, stats: { ...g.stats, points: last } } : g,
+          );
+        },
+      },
+    },
+  };
+}
+
 const cfg = { ...loadConfig({}), researchTopN: 20 };
 const o = { bookOrder: ["betway", ...cfg.bookmakers], preferredBook: "Betway" };
 
@@ -402,7 +424,7 @@ describe("rating rule", () => {
 
   it("keeps an Over on a player under 80 off the board and says why", async () => {
     const db = openDb(":memory:");
-    await runScan(db, cfg, DATE, { ...deps(), ratings: nba(76) });
+    await runScan(db, cfg, DATE, { ...coolDeps(), ratings: nba(76) });
     const board = getBoard(db, DATE, o);
     expect(props(db).find((p) => p.subject === "Marcus Hale" && p.side === "Over")).toBeUndefined();
     // Dana Cole isn't in the Top 100, so Overs on him count as under 80 too
@@ -430,8 +452,8 @@ describe("rating rule", () => {
 
   it("puts a Watch note on a play you add by hand that breaks it", async () => {
     const db = openDb(":memory:");
-    await runScan(db, cfg, DATE, { ...deps(), ratings: nba(76) });
-    const id = await addManualPlay(db, cfg, deps(), {
+    await runScan(db, cfg, DATE, { ...coolDeps(), ratings: nba(76) });
+    const id = await addManualPlay(db, cfg, coolDeps(), {
       date: DATE,
       league: "NBA",
       player: "Marcus Hale",
@@ -443,6 +465,82 @@ describe("rating rule", () => {
     expect(getPlay(db, id, o)!.watch).toContain(
       "Breaks your rating rule. Over on a player rated 76 in NBA 2K27, under 80.",
     );
+  });
+});
+
+describe("hit 4 straight beats the rating rule", () => {
+  const nba76 = async (lg: string) =>
+    lg === "NBA"
+      ? [
+          {
+            league: "NBA" as const,
+            game: "NBA 2K27",
+            name: "Marcus Hale",
+            team: "Boston Celtics",
+            position: null,
+            overall: 76,
+            source: "NBA 2K",
+          },
+          ...Array.from({ length: 100 }, (_, i) => ({
+            league: "NBA" as const,
+            game: "NBA 2K27",
+            name: `Filler ${i}`,
+            team: "Nowhere",
+            position: null,
+            overall: 85,
+            source: "NBA 2K",
+          })),
+        ]
+      : [];
+
+  it("shows an Over on a player under 80 that cleared in each of his last 4+ games, and says why", async () => {
+    const db = openDb(":memory:");
+    // Hale cleared 26.5 in each of his last 7 games
+    await runScan(db, cfg, DATE, { ...deps(), ratings: nba76 });
+    const board = getBoard(db, DATE, { ...o, ratingRule: true });
+    const over = board.plays.find((p) => p.subject === "Marcus Hale" && p.side === "Over")!;
+    expect(over).toBeDefined();
+    expect(over.streak).toBeGreaterThanOrEqual(4);
+    expect(over.streakPass).toBe(
+      `Hit ${over.streak} straight, so it's on the board even though it breaks your rating rule. Over on a player rated 76 in NBA 2K27, under 80.`,
+    );
+    // no Watch note for breaking the rule, and it isn't listed as left off
+    expect(over.watch.some((w) => w.includes("rating rule"))).toBe(false);
+    expect(
+      board.leftOff.some((l) => l.market.includes("Marcus Hale") && l.reason.startsWith("Rating rule")),
+    ).toBe(false);
+    expect(board.scan?.steps.some((s) => s.text.includes("hit 4 straight"))).toBe(true);
+    expect(getPlay(db, over.id, o)!.streakPass).toBe(over.streakPass);
+  });
+
+  it("goes back to the rule when your Betway line breaks the streak", async () => {
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, { ...deps(), ratings: nba76 });
+    const over = getBoard(db, DATE, o).plays.find((p) => p.subject === "Marcus Hale" && p.side === "Over")!;
+    // at 30.5 his last game (32) clears but the one before (30) doesn't: 1 straight
+    await rescorePropAtLine(db, deps(), over.id, 30.5);
+    const { refreshFlags } = await import("./scan.js");
+    refreshFlags(db, DATE, o.bookOrder);
+    const after = getPlay(db, over.id, o)!;
+    expect(after.streak).toBeLessThan(4);
+    expect(after.streakPass).toBeNull();
+    expect(after.watch).toContain(
+      "Breaks your rating rule. Over on a player rated 76 in NBA 2K27, under 80.",
+    );
+  });
+
+  it("adds no badge for plays that don't break the rule, or when the rule is off", async () => {
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, { ...deps(), ratings: nba76 });
+    const over = getBoard(db, DATE, { ...o, ratingRule: false }).plays.find(
+      (p) => p.subject === "Marcus Hale" && p.side === "Over",
+    )!;
+    expect(over.streakPass).toBeNull();
+    expect(
+      getBoard(db, DATE, o)
+        .plays.filter((p) => p.kind !== "prop")
+        .every((p) => p.streakPass == null),
+    ).toBe(true);
   });
 });
 

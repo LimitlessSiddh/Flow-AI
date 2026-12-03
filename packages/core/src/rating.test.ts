@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ratingRuleBreak, ratingRuleSplit } from "./rating.js";
+import { ratingRuleBreak, ratingRuleSplit, streakOverride } from "./rating.js";
 
 describe("rating rule", () => {
   it("flags Overs on players under 80, counting unrated players as under 80", () => {
@@ -44,5 +44,20 @@ describe("rating rule split", () => {
     ]);
     expect(b[0]!.hitRate).toBeCloseTo(1 / 3);
     expect(b[2]!.hitRate).toBeNull();
+  });
+});
+
+describe("hit 4 straight override", () => {
+  const broke = ratingRuleBreak({ side: "Under", overall: 84, game: "NBA 2K27" });
+  it("lets a play that broke the rule through after 4 straight hits, and says why", () => {
+    expect(streakOverride(4, broke)).toBe(
+      "Hit 4 straight, so it's on the board even though it breaks your rating rule. Under on a player rated 84 in NBA 2K27, 80 or higher.",
+    );
+    expect(streakOverride(9, broke)).toContain("Hit 9 straight");
+  });
+  it("needs 4 in a row, and only matters when the rule is broken", () => {
+    expect(streakOverride(3, broke)).toBeNull();
+    expect(streakOverride(0, broke)).toBeNull();
+    expect(streakOverride(6, null)).toBeNull();
   });
 });

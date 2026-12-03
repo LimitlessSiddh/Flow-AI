@@ -50,7 +50,7 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
   app.register(cors, { origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/] });
 
   const bookOrder = [MANUAL_BOOK, ...cfg.bookmakers];
-  const o = { bookOrder, preferredBook: cfg.preferredBook };
+  const o = { bookOrder, preferredBook: cfg.preferredBook, ratingRule: cfg.ratingRule };
   const today = () => localDate(deps.now(), cfg.timezone);
   let running: Promise<unknown> | null = null;
   /** Keep Flow's history in step with what the board shows (only games that haven't started change). */

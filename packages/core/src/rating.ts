@@ -44,6 +44,23 @@ export function ratingRuleBreak(p: RatingRuleInput, cutoff = RATING_CUTOFF): Rat
   return null;
 }
 
+/**
+ * Hit-streak override, from Siddh (Dec 2): a play that cleared its line in each of the player's last 4 games
+ * shows even when it breaks the rating rule, whatever the overall and whichever side.
+ * The streak is checked against today's line, so a line that moved the hard way has to earn it again.
+ */
+export const STREAK_OVERRIDE = 4;
+
+/** Why a play that breaks the rating rule still shows, or null when the override doesn't apply. */
+export function streakOverride(
+  streak: number,
+  broke: RatingRuleBreak | null,
+  n = STREAK_OVERRIDE,
+): string | null {
+  if (!broke || streak < n) return null;
+  return `Hit ${streak} straight, so it's on the board even though it breaks your rating rule. ${broke.reason}`;
+}
+
 export interface RatingRuleRow {
   side: string;
   overall: number | null;

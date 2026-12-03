@@ -2,6 +2,7 @@ import {
   LEAGUES,
   ratingRuleBreak,
   ratingRuleSplit,
+  streakOverride,
   type League,
   type PlayerRating,
   type RatingRuleBreak,
@@ -285,6 +286,15 @@ export function ratingRuleFor(
   if (!game) return null;
   const rating = ratingFor(db, p.league, p.subject, p.teamName);
   return ratingRuleBreak({ side: p.side, overall: rating?.overall ?? null, game: rating?.game ?? game });
+}
+
+/** The rating rule plus the 4-straight override: `pass` explains a play that breaks the rule but still shows. */
+export function ratingRuleStatus(
+  db: Db,
+  p: { league: League; kind: string; side: string; subject: string; teamName: string | null; streak: number },
+): { broke: RatingRuleBreak | null; pass: string | null } {
+  const broke = ratingRuleFor(db, p);
+  return { broke, pass: streakOverride(p.streak, broke) };
 }
 
 /**
