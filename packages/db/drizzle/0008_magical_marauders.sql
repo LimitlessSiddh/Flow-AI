@@ -1,0 +1,1 @@
+ALTER TABLE `picks` ADD `flow_line` real;

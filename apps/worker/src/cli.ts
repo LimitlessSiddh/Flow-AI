@@ -6,6 +6,7 @@ import {
   describeGradeRun,
   getRecord,
   gradeOpenPlays,
+  fillPickChances,
   importPicks,
   loadConfig,
   MANUAL_BOOK,
@@ -36,6 +37,8 @@ const HELP = `Flow worker
       Set up (or remove) the background jobs on this Mac, so grading and closing prices run with Flow closed.
   pnpm record [YYYY-MM-DD]
       Print your record and Flow's record up to a date (default: today).
+  pnpm picks chances
+      Add Flow's chance to picks that have none, from the board play for the same market (redone at your line).
   pnpm picks import <file.json>
       Log bets from a file: { "picks": [{ "date", "league", "kind", "subject", "stat", "side", "line", "odds", "outcome" }] }
   pnpm ratings [--force] [--league NBA,NHL]
@@ -174,6 +177,12 @@ async function main() {
         console.log("  " + r.ungraded + " couldn't be graded from the stats source. Check them by hand.");
       if (s.clv.n) console.log(`  Beat the closing price on ${s.clv.beat} of ${s.clv.n}`);
     }
+    return;
+  }
+
+  if (cmd === "picks" && rest[0] === "chances") {
+    const { filled, missing } = fillPickChances(db);
+    console.log(`Added Flow's chance to ${filled} picks. ${missing} had no Flow play to work from.`);
     return;
   }
 

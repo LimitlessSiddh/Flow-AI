@@ -214,6 +214,8 @@ export const picks = sqliteTable(
     estimate: real("estimate"),
     value: real("value"),
     modelVersion: text("model_version"),
+    // the board line Flow's numbers came from; differs from `line` when Flow redid the math at your alt line
+    flowLine: real("flow_line"),
     source: text("source").notNull(), // board | manual | import
     note: text("note"),
     ...closeColumns(),

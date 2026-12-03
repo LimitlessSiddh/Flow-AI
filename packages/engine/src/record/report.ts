@@ -222,6 +222,7 @@ export function loadPicks(db: Db, q: Omit<RecordQuery, "view">): PickView[] {
         tier: p.signal == null ? null : tier(p.signal),
         estimate: p.estimate,
         value: p.value,
+        altFrom: p.flowLine != null && p.line != null && p.flowLine !== p.line ? p.flowLine : null,
         closeOdds: p.closeOdds,
         closeLine: p.closeLine,
         closeBook: p.closeBook,
