@@ -12,7 +12,7 @@ import {
   type SignalBucket,
   STAKE_DOLLARS,
 } from "@flow/core";
-import { ChevronRight, CircleAlert, Download, Eye, Plus } from "lucide-react";
+import { ChevronRight, CircleAlert, Clock3, Download, Eye, Plus } from "lucide-react";
 import { Fragment, useState } from "react";
 import { api, type RecordParams } from "../../api/client";
 import { useRecord } from "../../hooks/queries";
@@ -214,7 +214,10 @@ function Report({
       <section className="rec-panel">
         <h3>Where Flow wins</h3>
         <p className="exp">
-          The same {unit}s, split four ways. Profit is at ${r.stake} a {unit}.
+          The same {unit}s, split four ways. Profit is at ${r.stake} a {unit}.{" "}
+          <span className="split-key">
+            <Clock3 className="ico" aria-hidden /> = waiting on results
+          </span>
         </p>
         <div className="rec-splits">
           <SplitBlock title="Bet type" rows={r.byKind} />
@@ -409,27 +412,45 @@ function Tuning({ r }: { r: RecordReport }) {
 
 function SplitBlock({ title, rows }: { title: string; rows: RecordSplit[] }) {
   return (
-    <div className="split">
-      <div className="split-h">
-        <span>{title}</span>
-        <span>Record</span>
-        <span>Win</span>
-        <span>Profit</span>
+    <div className="split" role="table" aria-label={title}>
+      <div className="split-h" role="row">
+        <span role="columnheader">{title}</span>
+        <span role="columnheader">Record</span>
+        <span aria-hidden />
+        <span role="columnheader">Win</span>
+        <span role="columnheader">ROI</span>
+        <span role="columnheader">Profit</span>
       </div>
       {rows.length === 0 && <div className="split-r na">Nothing yet</div>}
       {rows.map((x) => (
-        <div
-          className="split-r"
-          key={x.key}
-          title={x.stats.roi != null ? `ROI ${signedPct(x.stats.roi)}` : undefined}
-        >
-          <span className="split-l">{x.label}</span>
-          <span className="lead">{recordText(x.stats)}</span>
+        <div className="split-r" key={x.key} role="row">
+          <span className="split-l" title={x.label}>
+            {x.label}
+          </span>
+          <span className="lead">{wlText(x.stats)}</span>
+          <WaitMark n={x.stats.pending} />
           <span>{pct0(x.stats.winRate)}</span>
+          {x.stats.priced && x.stats.roi != null ? (
+            <span className={tone(x.stats.roi)}>{signedPct(x.stats.roi)}</span>
+          ) : (
+            <span className="na">—</span>
+          )}
           <MoneyText units={x.stats.priced ? x.stats.units : null} />
         </div>
       ))}
     </div>
+  );
+}
+
+/** Bets still waiting on a result: a small muted clock + count, in its own slot so records stay on one line. */
+function WaitMark({ n }: { n: number }) {
+  if (!n) return <span aria-hidden />;
+  return (
+    <span className="split-wait" title={`${n} waiting on results`}>
+      <Clock3 className="ico" aria-hidden />
+      {n}
+      <span className="sr-only"> waiting</span>
+    </span>
   );
 }
 
@@ -440,8 +461,8 @@ function MoneyText({ units }: { units: number | null }) {
 }
 
 const tone = (x: number | null) => (x == null || x === 0 ? "" : x > 0 ? "pos" : "neg");
-const recordText = (s: RecordStats) =>
-  `${s.won}–${s.lost}${s.push ? `–${s.push}` : ""}${s.pending ? ` (${s.pending} waiting)` : ""}`;
+const wlText = (s: RecordStats) => `${s.won}–${s.lost}${s.push ? `–${s.push}` : ""}`;
+const recordText = (s: RecordStats) => `${wlText(s)}${s.pending ? ` (${s.pending} waiting)` : ""}`;
 
 const RESULT: Record<string, { text: string; cls: string }> = {
   win: { text: "Won", cls: "pos" },

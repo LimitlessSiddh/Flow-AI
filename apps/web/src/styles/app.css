@@ -491,11 +491,12 @@
   margin-top: 12px;
 }
 
-/* Where Flow wins: four blocks, one column template, so numbers line up across all of them */
+/* Where Flow wins: 2 x 2 blocks, one column template, so numbers line up across all of them.
+   Four across left only ~70px for labels at the 1360px page width, so records wrapped and rows collided. */
 .rec-splits {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 32px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px 48px;
 }
 .split {
   display: grid;
@@ -505,10 +506,12 @@
 .split-h,
 .split-r {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 52px 40px 72px;
-  gap: 10px;
+  /* label | record | waiting | win | roi | profit */
+  grid-template-columns: minmax(0, 1fr) 64px 30px 48px 56px 76px;
+  column-gap: 12px;
   align-items: center;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .split-h {
   font-size: 12px;
@@ -524,6 +527,16 @@
 .split-h span + span,
 .split-r span + span {
   text-align: right;
+}
+.split-h > :nth-child(3),
+.split-r > :nth-child(3) {
+  text-align: left;
+  margin-left: -8px; /* tuck the waiting mark next to its record */
+}
+@media (max-width: 960px) {
+  .rec-splits {
+    grid-template-columns: 1fr;
+  }
 }
 .split-r {
   height: 38px;
@@ -541,7 +554,21 @@
 .split-l {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.split-wait,
+.split-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 12px;
   white-space: nowrap;
+}
+.split-wait .ico,
+.split-key .ico {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 .split-r .pos,
 h3 .aside.pos {
@@ -700,12 +727,6 @@ h3 .aside.neg {
 }
 .dlg-foot {
   align-items: center;
-}
-@media (max-width: 1080px) {
-  .rec-splits {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px 32px;
-  }
 }
 @media (max-width: 860px) {
   .rec-pair,
