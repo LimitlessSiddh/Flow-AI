@@ -112,6 +112,17 @@ export class EspnSource implements LeagueSource {
     }));
   }
 
+  async played(game: { sourceId: string }): Promise<Set<string> | null> {
+    const id = game.sourceId.replace(/^espn:/, "");
+    const body = await fetchJson<Json>(`${SITE}/${this.path}/summary?event=${id}`, { ttl: 1800 });
+    const out = new Set<string>();
+    for (const t of arr(obj(body.boxscore).players).map(obj))
+      for (const s of arr(t.statistics).map(obj))
+        for (const a of arr(s.athletes).map(obj))
+          if (!a.didNotPlay) out.add(`espn:${str(obj(a.athlete).id)}`);
+    return out.size ? out : null;
+  }
+
   async playerLog(player: Player, before: string): Promise<PlayerGame[]> {
     const id = player.id.replace(/^espn:/, "");
     const body = await fetchJson<Json>(`${WEB}/${this.path}/athletes/${id}/gamelog`, { ttl: 3 * 3600 });

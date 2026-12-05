@@ -265,7 +265,7 @@ describe("My Record", () => {
     expect(csv.trim().split("\n")).toHaveLength(4);
   });
 
-  it("waits for a lagging game log instead of voiding, and voids a no-show a day later", async () => {
+  it("waits for a lagging game log, and voids only players missing from the box score", async () => {
     const h = harness();
     const pick = (subject: string) =>
       logPick(
@@ -279,12 +279,14 @@ describe("My Record", () => {
     h.goFinal();
     // ESPN hasn't added tonight's row to the log yet
     let lagging = true;
+    let box: Set<string> | null = null;
     const src = () => {
       const nb = h.deps.sources.NBA;
       return {
         ...h.deps.sources,
         NBA: {
           ...nb,
+          played: async () => box,
           playerLog: async (pl: Player, before: string) =>
             (await nb.playerLog(pl, before)).filter((g) => !lagging || g.date !== DATE),
         },
@@ -297,10 +299,15 @@ describe("My Record", () => {
     await settleDate(h.db, src(), DATE, new Date("2026-11-28T09:00:00Z"));
     expect(row()).toMatchObject({ outcome: "win", resultValue: 29 });
 
-    // still missing a day after tip-off = did not play
+    // a day on with no row: the box score decides. Listed = played, so don't void it
     lagging = true;
     updatePick(h.db, p.id, { outcome: null });
+    box = new Set([hale.id]);
     await settleDate(h.db, src(), DATE, new Date("2026-11-29T01:00:00Z"));
+    expect(row().outcome).toBeNull();
+    // not in the box score = did not play
+    box = new Set(["espn:1"]);
+    await settleDate(h.db, src(), DATE, new Date("2026-11-29T02:00:00Z"));
     expect(row().outcome).toBe("void");
   });
 

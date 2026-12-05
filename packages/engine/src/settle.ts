@@ -159,13 +159,18 @@ async function refreshFinals(db: Db, sources: Record<League, LeagueSource>, date
  * undefined = can't grade yet (game not final, or the data isn't there); null = the player didn't play.
  * Game logs are fetched once per player.
  */
-/** ESPN game logs can lag a final by hours; only call a missing row "did not play" after this long. */
+/** Game logs can lag a final by hours; wait this long before grading a missing row as did-not-play. */
 const DNP_AFTER_MS = 24 * 3600_000;
 
 function resultResolver(db: Db, sources: Record<League, LeagueSource>, date: string, now: Date) {
   const games = new Map<string, GameRow | undefined>();
   const logs = new Map<string, Promise<PlayerGame[]>>();
   const rosters = new Map<string, Promise<Player[]>>();
+  const boxes = new Map<string, Promise<Set<string> | null>>();
+  const boxscore = (src: LeagueSource, g: GameRow) => {
+    if (!boxes.has(g.id)) boxes.set(g.id, src.played?.(g).catch(() => null) ?? Promise.resolve(null));
+    return boxes.get(g.id)!;
+  };
   const game = (id: string) => {
     if (!games.has(id)) games.set(id, db.select().from(gamesT).where(eq(gamesT.id, id)).get());
     return games.get(id);
@@ -209,11 +214,13 @@ function resultResolver(db: Db, sources: Record<League, LeagueSource>, date: str
       );
     const log = await logs.get(player.id)!;
     const row = log.find((x) => x.date === date);
-    // No line for the player a day after tip-off = did not play; books void these.
-    // Sooner than that the log may just not be updated yet, so wait and retry.
     if (!row) {
-      const settled = now.getTime() - Date.parse(g.startTime) > DNP_AFTER_MS;
-      return settled && log.length ? null : undefined;
+      // No row yet usually means the log is behind, so wait. A day on, void it (books do too) only
+      // if the box score agrees they didn't play; if it lists them, leave it open to check by hand.
+      if (now.getTime() - Date.parse(g.startTime) < DNP_AFTER_MS) return undefined;
+      const box = await boxscore(src, g);
+      if (box) return box.has(player.id) ? undefined : null;
+      return log.length ? null : undefined;
     }
     return row.stats[m.stat as StatKey] ?? undefined;
   };
