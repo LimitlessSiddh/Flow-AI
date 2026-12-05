@@ -265,6 +265,45 @@ describe("My Record", () => {
     expect(csv.trim().split("\n")).toHaveLength(4);
   });
 
+  it("waits for a lagging game log instead of voiding, and voids a no-show a day later", async () => {
+    const h = harness();
+    const pick = (subject: string) =>
+      logPick(
+        h.db,
+        h.deps.sources,
+        { date: DATE, league: "NBA", kind: "prop", subject, stat: "points", side: "Over", line: 26.5 },
+        o,
+        h.clock.now,
+      );
+    const p = await pick("marcus hale");
+    h.goFinal();
+    // ESPN hasn't added tonight's row to the log yet
+    let lagging = true;
+    const src = () => {
+      const nb = h.deps.sources.NBA;
+      return {
+        ...h.deps.sources,
+        NBA: {
+          ...nb,
+          playerLog: async (pl: Player, before: string) =>
+            (await nb.playerLog(pl, before)).filter((g) => !lagging || g.date !== DATE),
+        },
+      };
+    };
+    const row = () => h.db.select().from(picksT).where(eq(picksT.id, p.id)).get()!;
+    await settleDate(h.db, src(), DATE, new Date("2026-11-28T03:00:00Z"));
+    expect(row().outcome).toBeNull();
+    lagging = false;
+    await settleDate(h.db, src(), DATE, new Date("2026-11-28T09:00:00Z"));
+    expect(row()).toMatchObject({ outcome: "win", resultValue: 29 });
+
+    // still missing a day after tip-off = did not play
+    lagging = true;
+    updatePick(h.db, p.id, { outcome: null });
+    await settleDate(h.db, src(), DATE, new Date("2026-11-29T01:00:00Z"));
+    expect(row().outcome).toBe("void");
+  });
+
   it("keeps a result you entered, and hands grading back when you clear it", async () => {
     const h = harness();
     const p = await logPick(

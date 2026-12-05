@@ -47,7 +47,7 @@ export async function settleDate(
   now = new Date(),
 ): Promise<SettleSummary> {
   await refreshFinals(db, sources, date);
-  const resolve = resultResolver(db, sources, date);
+  const resolve = resultResolver(db, sources, date, now);
   const at = now.toISOString();
   const out: SettleSummary = { plays: 0, history: 0, picks: 0 };
 
@@ -159,7 +159,10 @@ async function refreshFinals(db: Db, sources: Record<League, LeagueSource>, date
  * undefined = can't grade yet (game not final, or the data isn't there); null = the player didn't play.
  * Game logs are fetched once per player.
  */
-function resultResolver(db: Db, sources: Record<League, LeagueSource>, date: string) {
+/** ESPN game logs can lag a final by hours; only call a missing row "did not play" after this long. */
+const DNP_AFTER_MS = 24 * 3600_000;
+
+function resultResolver(db: Db, sources: Record<League, LeagueSource>, date: string, now: Date) {
   const games = new Map<string, GameRow | undefined>();
   const logs = new Map<string, Promise<PlayerGame[]>>();
   const rosters = new Map<string, Promise<Player[]>>();
@@ -206,8 +209,12 @@ function resultResolver(db: Db, sources: Record<League, LeagueSource>, date: str
       );
     const log = await logs.get(player.id)!;
     const row = log.find((x) => x.date === date);
-    // A final game with no line for the player = did not play; books void these.
-    if (!row) return log.length ? null : undefined;
+    // No line for the player a day after tip-off = did not play; books void these.
+    // Sooner than that the log may just not be updated yet, so wait and retry.
+    if (!row) {
+      const settled = now.getTime() - Date.parse(g.startTime) > DNP_AFTER_MS;
+      return settled && log.length ? null : undefined;
+    }
     return row.stats[m.stat as StatKey] ?? undefined;
   };
 }
