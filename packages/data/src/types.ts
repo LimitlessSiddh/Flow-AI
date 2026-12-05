@@ -88,4 +88,6 @@ export interface LeagueSource {
   teamResults(team: TeamRef, before: string): Promise<TeamGameResult[]>;
   roster(team: TeamRef): Promise<Player[]>;
   playerLog(player: Player, before: string): Promise<PlayerGame[]>;
+  /** Ids of players who got into a final game, from its box score. null = box score not available. */
+  played?(game: Pick<Game, "sourceId">): Promise<Set<string> | null>;
 }

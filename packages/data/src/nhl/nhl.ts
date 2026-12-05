@@ -105,6 +105,16 @@ export class NhlSource implements LeagueSource {
     }));
   }
 
+  async played(game: { sourceId: string }): Promise<Set<string> | null> {
+    const id = game.sourceId.replace(/^nhl:/, "");
+    const body = await fetchJson<Json>(`${BASE}/gamecenter/${id}/boxscore`, { ttl: 1800 });
+    const out = new Set<string>();
+    for (const side of Object.values(obj(body.playerByGameStats)))
+      for (const group of Object.values(obj(side)))
+        for (const p of arr(group).map(obj)) out.add(`nhl:${str(p.playerId)}`);
+    return out.size ? out : null;
+  }
+
   async playerLog(player: Player, before: string): Promise<PlayerGame[]> {
     const id = player.id.replace(/^nhl:/, "");
     const body = await fetchJson<Json>(`${BASE}/player/${id}/game-log/now`, { ttl: 3 * 3600 });
