@@ -13,7 +13,7 @@ const p: Paths = {
 
 describe("Mac background jobs", () => {
   it("grades at 2, 5 and 8 AM and at login, with absolute paths launchd can run", () => {
-    const [grade, close] = jobSpecs(p);
+    const [grade, scan, close] = jobSpecs(p);
     const x = plist(grade!, p);
     expect(x).toContain("<key>Label</key><string>com.flow.grade</string>");
     expect(x).toContain("<string>/opt/homebrew/bin/node</string>");
@@ -24,6 +24,14 @@ describe("Mac background jobs", () => {
     expect(x).toContain("<key>WorkingDirectory</key><string>/Users/me/outputs/Flow AI &amp; co</string>");
     expect(x).toContain("data/logs/grade.log");
     expect(x).not.toMatch(/&(?!amp;|lt;|gt;|quot;)/);
+
+    const sc = plist(scan!, p);
+    expect(sc).toContain("<key>Label</key><string>com.flow.scan</string>");
+    expect(sc).toContain("<string>scan</string>");
+    expect(sc).toContain("<key>Hour</key><integer>9</integer>");
+    expect(sc).toContain("<key>RunAtLoad</key><false/>");
+    expect(sc).toContain("data/logs/scan.log");
+    expect(sc).toMatch(/<key>PATH<\/key><string>[^<]*\/\.local\/bin:/);
 
     const c = plist(close!, p);
     expect(c).toContain("<key>StartInterval</key><integer>600</integer>");

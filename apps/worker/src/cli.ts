@@ -26,7 +26,7 @@ import { install, jobSpecs, defaultPaths, notify, remove, status, trimLog } from
 const HELP = `Flow worker
 
   pnpm scan [YYYY-MM-DD] [--no-research] [--league NBA,NHL]
-      Build the board for a date (default: today).
+      Build the board for a date (default: today). Your Mac runs this at 9 AM.
   pnpm settle [YYYY-MM-DD]
       Grade a date's plays, Flow's history and your picks once games are final (default: yesterday).
   pnpm grade
@@ -34,7 +34,8 @@ const HELP = `Flow worker
   pnpm close
       Save closing prices for games starting in the next 40 minutes. Runs every 10 minutes in the background.
   pnpm schedule [install|remove|status]
-      Set up (or remove) the background jobs on this Mac, so grading and closing prices run with Flow closed.
+      Set up (or remove) the background jobs on this Mac, so the morning scan, grading and closing prices run
+      with Flow closed.
   pnpm record [YYYY-MM-DD]
       Print your record and Flow's record up to a date (default: today).
   pnpm picks chances
@@ -215,10 +216,12 @@ async function main() {
   if (cmd === "scan") {
     const d = date ?? today;
     console.log(`Scanning ${d}...`);
+    if (scheduled) console.log(`${stamp()}  Morning scan for ${d}`);
     const id = await runScan(db, cfg, d, deps, { research: !flag("--no-research"), leagues });
     const s = db.select().from(scans).where(eq(scans.id, id)).get()!;
     for (const st of s.steps)
       console.log(`${st.level === "info" ? " " : st.level === "warn" ? "!" : "x"} ${st.text}`);
+    if (scheduled) notify("Flow", `Today's board is ready (${d}).`);
     if (s.oddsCreditsRemaining != null)
       console.log(`  Odds API credits left this month: ${s.oddsCreditsRemaining}`);
     return;
@@ -232,7 +235,9 @@ async function main() {
 function schedule(action = "status") {
   if (action === "install") {
     for (const l of install()) console.log(`  ok  ${l}`);
-    console.log("Grading runs at 2, 5 and 8 AM (and when you log in). Closing prices every 10 minutes.");
+    console.log(
+      "The board scans at 9 AM. Grading runs at 2, 5 and 8 AM (and when you log in). Closing prices every 10 minutes.",
+    );
     return;
   }
   if (action === "remove") {
