@@ -10,11 +10,14 @@ import { REPO_ROOT } from "@flow/db";
  * - grade: 2 AM, 5 AM and 8 AM, and at login. launchd runs a missed time as soon as the Mac wakes, so a Mac
  *   that slept through 2 AM grades when you open it. Each run grades everything still open from the last
  *   week, so the later runs catch late stats and the login run catches up after the Mac was off.
+ * - scan: 9 AM each day. Builds the morning board (games, plays, Flow research). A Mac that slept through 9 AM
+ *   scans as soon as it wakes. A scan after tip-off leaves started games' plays as they were.
  * - close: every 10 minutes while the Mac is awake. It stops straight away unless a game starts within 40
  *   minutes, and pays Odds API credits only for your own prop picks, once per game.
  */
 export const LABEL_PREFIX = "com.flow";
 export const GRADE_HOURS = [2, 5, 8];
+export const SCAN_HOURS = [9];
 export const CLOSE_EVERY_SEC = 600;
 
 export interface JobSpec {
@@ -54,6 +57,13 @@ export function jobSpecs(p: Paths): JobSpec[] {
       log: join(p.logDir, "grade.log"),
     },
     {
+      label: `${LABEL_PREFIX}.scan`,
+      args: [p.node, ...cli, "scan", "--scheduled"],
+      hours: SCAN_HOURS,
+      runAtLoad: false,
+      log: join(p.logDir, "scan.log"),
+    },
+    {
       label: `${LABEL_PREFIX}.close`,
       args: [p.node, ...cli, "close", "--scheduled"],
       everySec: CLOSE_EVERY_SEC,
@@ -81,8 +91,9 @@ export function plist(j: JobSpec, p: Paths): string {
     `  <key>WorkingDirectory</key><string>${esc(p.repo)}</string>`,
     `  <key>EnvironmentVariables</key>`,
     `  <dict>`,
-    // launchd starts jobs with a bare PATH; keep node's folder on it for anything Flow spawns
-    `    <key>PATH</key><string>${esc(`${resolve(p.node, "..")}:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin`)}</string>`,
+    // launchd starts jobs with a bare PATH; keep node's folder (and ~/.local/bin, where the claude CLI used for
+    // research lives) on it for anything Flow spawns
+    `    <key>PATH</key><string>${esc(`${resolve(p.node, "..")}:${join(homedir(), ".local/bin")}:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin`)}</string>`,
     `  </dict>`,
   ];
   if (j.hours) {
