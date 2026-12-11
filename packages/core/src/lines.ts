@@ -46,15 +46,15 @@ export const MIN_GAMES_FOR_LINE = 8;
 
 /**
  * If no half-point line splits the season within this much of 50/50, the stat is too lumpy to guess a line
- * for (a 1-shot-a-game player is under 1.5 in most games and over 0.5 in most games). Flow skips it,
- * unless the player clears the stat's lowest line too often: books still post that line, so Flow keeps it.
+ * for (a 1-shot-a-game player is under 1.5 in most games and over 0.5 in most games). Flow used to skip those;
+ * now it keeps the line closest to 50/50 (or the stat's lowest line when the player clears it most nights).
  */
 export const MAX_SPLIT_GAP = 0.15;
 
 /** Why Flow did or didn't guess a line for a stat. */
 export type LineVerdict =
-  | { line: number; reason: "ok" | "fixed" | "floor" }
-  | { line: null; reason: "few-games" | "below-min" | "lumpy"; nearest?: number; over?: number };
+  | { line: number; reason: "ok" | "fixed" | "floor" | "closest" }
+  | { line: null; reason: "few-games" | "below-min"; nearest?: number; over?: number };
 
 /**
  * Flow's guess at a book's line, with the reason when there isn't one. Every "no line" here is a market
@@ -90,7 +90,9 @@ export function lineVerdict(values: number[], rule: LineRule): LineVerdict {
   // Books always post a stat's lowest line, so a steady player who clears it most nights
   // (Derrick White, 2+ threes in 9 straight) keeps that line instead of vanishing.
   if (best.line === rule.min && best.over > 0.5) return { line: best.line, reason: "floor" };
-  return { line: null, reason: "lumpy", nearest: best.line, over: best.over };
+  // Siddh (Dec 11 2026): steady players with no 50/50 line stay too, at the line closest to 50/50.
+  // The usual Signal bar still decides whether they make the board.
+  return { line: best.line, reason: "closest" };
 }
 
 export function estimateLine(values: number[], rule: LineRule): number | null {

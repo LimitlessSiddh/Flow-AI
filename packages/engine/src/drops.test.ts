@@ -141,6 +141,13 @@ const cfg = { ...loadConfig({}), researchTopN: 0 };
 const o = { bookOrder: ["betway", ...cfg.bookmakers], preferredBook: "Betway" };
 
 describe("good plays never disappear silently", () => {
+  it("keeps a lumpy rebounder at Flow's closest line", async () => {
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, deps());
+    const p = getBoard(db, DATE, o).plays.find((x) => x.subject === "James Harden" && x.stat === "rebounds");
+    expect(p).toBeDefined();
+  });
+
   it("keeps a steady shooter's Over 1.5 threes on the board", async () => {
     const db = openDb(":memory:");
     await runScan(db, cfg, DATE, deps());
@@ -155,10 +162,8 @@ describe("good plays never disappear silently", () => {
     const db = openDb(":memory:");
     await runScan(db, cfg, DATE, deps());
     const drops = db.select().from(scanDrops).all();
-    const lumpy = drops.find((d) => d.subject === "James Harden" && d.stat === "rebounds");
-    expect(lumpy).toMatchObject({ stage: "line", code: "lumpy" });
-    expect(lumpy!.reason).toMatch(/50\/50/);
-    expect(lumpy!.last10Games).toBe(10);
+    // Harden's lumpy rebounds now get a line, so whatever leaves is a side or a Signal call, with a reason.
+    expect(drops.some((d) => d.code === "lumpy")).toBe(false);
     // Each logged market has a reason a person can read.
     for (const d of drops) expect(d.reason.length).toBeGreaterThan(10);
   });

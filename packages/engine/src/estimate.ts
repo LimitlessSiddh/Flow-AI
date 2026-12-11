@@ -38,7 +38,6 @@ export interface EstimatedGroup {
 const LINE_REASON: Record<string, string> = {
   "few-games": "Fewer than 8 games this season, so Flow can't guess a line.",
   "below-min": "Usually under the lowest line books post for this stat, so Flow skipped it.",
-  lumpy: "No line splits this player's games near 50/50, so Flow can't guess a fair line.",
 };
 
 export async function estimatedMarkets(

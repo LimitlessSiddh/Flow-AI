@@ -234,8 +234,6 @@ export async function runScan(
         step(`Estimated lines for ${est.groups.length} player props with no real price`);
         const roster = est.drops.filter((d) => d.stage === "roster");
         for (const r of roster) step(r.reason, "warn");
-        const lumpy = est.drops.filter((d) => d.code === "lumpy").length;
-        if (lumpy) step(`${lumpy} player props had no fair line to guess, so they were skipped`);
       } catch (e) {
         step(`Estimated lines failed (${msg(e)})`, "warn");
       }
