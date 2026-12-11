@@ -28,6 +28,14 @@ describe("estimateLine", () => {
   it("uses 0.5 for yes/no props", () => {
     expect(estimateLine([0, 1, 0, 0, 1, 0, 0, 1], LINE_RULES.NHL.goals!)).toBe(0.5);
   });
+
+  it("keeps the lowest line for a player who clears it too often to split 50/50", () => {
+    // Derrick White's threes, Oct 20 to Dec 9 2026: 2+ in each of the last 9 games.
+    const white = [3, 2, 1, 1, 1, 2, 1, 1, 4, 1, 1, 3, 4, 1, 0, 2, 2, 2, 2, 2, 4, 2, 2];
+    expect(estimateLine(white, LINE_RULES.NBA.threes!)).toBe(1.5);
+    // Rarely clearing the lowest line is still too lumpy to guess.
+    expect(estimateLine([0, 1, 0, 1, 0, 2, 1, 0, 1, 0], LINE_RULES.NBA.threes!)).toBeNull();
+  });
 });
 
 describe("propCreditBudget", () => {

@@ -46,7 +46,8 @@ export const MIN_GAMES_FOR_LINE = 8;
 
 /**
  * If no half-point line splits the season within this much of 50/50, the stat is too lumpy to guess a line
- * for (a 1-shot-a-game player is under 1.5 in most games and over 0.5 in most games). Flow skips it.
+ * for (a 1-shot-a-game player is under 1.5 in most games and over 0.5 in most games). Flow skips it,
+ * unless the player clears the stat's lowest line too often: books still post that line, so Flow keeps it.
  */
 export const MAX_SPLIT_GAP = 0.15;
 
@@ -54,7 +55,7 @@ export function estimateLine(values: number[], rule: LineRule): number | null {
   if (values.length < MIN_GAMES_FOR_LINE) return null;
   if (rule.fixed != null) return rule.fixed;
   const center = 0.5 * mean(values) + 0.5 * mean(values.slice(-10));
-  let best: { line: number; gap: number; dist: number } | null = null;
+  let best: { line: number; gap: number; dist: number; over: number } | null = null;
   const lo = Math.floor(Math.min(...values));
   const hi = Math.ceil(Math.max(...values));
   for (let k = lo; k <= hi; k++) {
@@ -72,9 +73,11 @@ export function estimateLine(values: number[], rule: LineRule): number | null {
     const gap = Math.abs(over - 0.5);
     const dist = Math.abs(line - center);
     if (!best || gap < best.gap - 1e-9 || (Math.abs(gap - best.gap) <= 1e-9 && dist < best.dist))
-      best = { line, gap, dist };
+      best = { line, gap, dist, over };
   }
-  if (!best || best.gap > MAX_SPLIT_GAP || best.line < rule.min) return null;
+  if (!best || best.line < rule.min) return null;
+  // A steady player who clears the lowest line most nights (2+ threes in 9 straight) still has that line.
+  if (best.gap > MAX_SPLIT_GAP && !(best.line === rule.min && best.over > 0.5)) return null;
   return best.line;
 }
 
