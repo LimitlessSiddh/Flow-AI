@@ -257,6 +257,37 @@ export const leftOff = sqliteTable("left_off", {
 });
 
 /**
+ * Every market a scan looked at and didn't put on the board, with the step that removed it and why.
+ * Nothing leaves the board silently: the daily check reads this to flag good plays that got cut.
+ */
+export const scanDrops = sqliteTable(
+  "scan_drops",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    scanId: text("scan_id").notNull(),
+    date: text("date").notNull(),
+    /** where it was removed: odds | roster | match | line | data | thin | rating | signal | rescan */
+    stage: text("stage").notNull(),
+    /** short machine code, e.g. lumpy, below-min, few-games, small-role, no-player, under-55 */
+    code: text("code").notNull(),
+    reason: text("reason").notNull(),
+    market: text("market").notNull(),
+    league: text("league"),
+    gameId: text("game_id"),
+    subject: text("subject"),
+    stat: text("stat"),
+    side: text("side"),
+    line: real("line"),
+    signal: integer("signal"),
+    /** times the market's side cleared its line in the player's last 10 games, when known */
+    last10Hits: integer("last10_hits"),
+    last10Games: integer("last10_games"),
+    createdAt: text("created_at").notNull().$defaultFn(now),
+  },
+  (t) => [index("scan_drops_date").on(t.date, t.stage), index("scan_drops_scan").on(t.scanId)],
+);
+
+/**
  * One row per background job run (nightly grading, closing prices run from the Mac's scheduler).
  * A `running` row doubles as a lock so two runs never grade at the same time.
  */
@@ -290,6 +321,8 @@ export type HistoryRow = typeof playHistory.$inferSelect;
 export type NewHistory = typeof playHistory.$inferInsert;
 export type PickRow = typeof picks.$inferSelect;
 export type JobRunRow = typeof jobRuns.$inferSelect;
+export type DropRow = typeof scanDrops.$inferSelect;
+export type NewDrop = typeof scanDrops.$inferInsert;
 export type NewPick = typeof picks.$inferInsert;
 
 /**

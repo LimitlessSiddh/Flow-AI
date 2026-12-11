@@ -16,3 +16,5 @@ export * from "./record/jobs.js";
 export * from "./record/nightly.js";
 export * from "./record/scorecard.js";
 export * from "./ratings.js";
+export * from "./check.js";
+export * from "./drops.js";

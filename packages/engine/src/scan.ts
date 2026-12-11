@@ -15,6 +15,7 @@ import {
   fetchRatings,
   findByName,
   leagueSources,
+  sameTeam,
   mapLimit,
   OddsApi,
   setCacheDir,
@@ -61,6 +62,7 @@ import type { Config } from "./config.js";
 import { ratingRuleStatus, refreshRatings, type RatingsFetcher } from "./ratings.js";
 import { espnGameLines } from "./espnOdds.js";
 import { estimatedMarkets, pricedKey } from "./estimate.js";
+import { last10, saveDrops, type Drop } from "./drops.js";
 import { MANUAL_BOOK } from "./ids.js";
 import { minutesOld, pickPrice } from "./prices.js";
 import { snapshotDate } from "./record/history.js";
@@ -123,6 +125,8 @@ export async function runScan(
       .run();
   };
 
+  // Every market that doesn't reach the board, and why. Saved with the board (scan_drops).
+  const drops: Drop[] = [];
   try {
     const leagues = opts.leagues ?? [...LEAGUES];
     // Video game ratings refresh in the background every few days; they never hold up or fail a scan.
@@ -163,6 +167,23 @@ export async function runScan(
           quotes.push(...q);
           gotLines = q.length > 0;
           step(`${lg}: ${q.length} game-line prices from The Odds API`);
+          // A game the Odds API lists under another name gets no prices at all. Say so.
+          const priced = new Set(q.map((x) => x.gameId));
+          const missing = q.length ? lgGames.filter((g) => !priced.has(g.id)) : [];
+          for (const g of missing)
+            drops.push({
+              stage: "odds",
+              code: "no-game-lines",
+              reason: "The Odds API had no prices for this game (or listed it under other team names).",
+              market: `${g.away.code} @ ${g.home.code} · game lines`,
+              league: lg,
+              gameId: g.id,
+            });
+          if (missing.length)
+            step(
+              `${lg}: no Odds API prices for ${missing.map((g) => `${g.away.code} @ ${g.home.code}`).join(", ")}`,
+              "warn",
+            );
         } catch (e) {
           step(`${lg}: The Odds API failed (${msg(e)})`, "warn");
         }
@@ -179,7 +200,7 @@ export async function runScan(
     }
     if (deps.odds) {
       try {
-        quotes.push(...(await propQuotes(deps.odds, upcoming, cfg, date, step)));
+        quotes.push(...(await propQuotes(deps.odds, upcoming, cfg, date, step, drops)));
       } catch (e) {
         step(`Player props failed (${msg(e)})`, "warn");
       }
@@ -208,8 +229,11 @@ export async function runScan(
           date,
           priced,
         );
-        markets.push(...est);
-        step(`Estimated lines for ${est.length} player props with no real price`);
+        markets.push(...est.groups);
+        drops.push(...est.drops);
+        step(`Estimated lines for ${est.groups.length} player props with no real price`);
+        const roster = est.drops.filter((d) => d.stage === "roster");
+        for (const r of roster) step(r.reason, "warn");
       } catch (e) {
         step(`Estimated lines failed (${msg(e)})`, "warn");
       }
@@ -233,11 +257,23 @@ export async function runScan(
           const ev = await ctx.evidence(opt.m);
           if (!ev) {
             skipped.push({ market: describe(opt.m), reason: "Couldn't match this player to a game log." });
+            drops.push({
+              ...dropBase(opt.m),
+              stage: "match",
+              code: "no-player",
+              reason: "Couldn't match this player to a roster or game log.",
+            });
             continue;
           }
           options.push({ m: opt.m, ev, s: score(ev), q: opt.quotes });
         } catch (e) {
           skipped.push({ market: describe(opt.m), reason: `Data source error: ${msg(e)}` });
+          drops.push({
+            ...dropBase(opt.m),
+            stage: "data",
+            code: "source-error",
+            reason: `Data source error: ${msg(e)}`,
+          });
         }
       }
       const scored = options.filter((o) => o.s.signal != null).sort((a, b) => b.s.signal! - a.s.signal!);
@@ -257,19 +293,41 @@ export async function runScan(
               if (makesBoard(o)) streakPasses++;
               return true;
             }
-            if (broke && makesBoard(o))
+            if (broke && makesBoard(o)) {
               ruled.push({ market: describe(o.m), reason: `Rating rule. ${broke.reason}` });
+              drops.push({
+                ...dropBase(o.m, o),
+                stage: "rating",
+                code: o.m.side === "Under" ? "rating-under" : "rating-over",
+                reason: `Rating rule. ${broke.reason}`,
+              });
+            }
             return !broke;
           })
         : scored;
       const best = allowed[0];
       if (best) evaluated.push(best);
-      else if (!scored.length && options[0])
+      else if (!scored.length && options[0]) {
         skipped.push({ market: describe(options[0].m), reason: "Too few games this season to judge." });
+        drops.push({
+          ...dropBase(options[0].m),
+          stage: "thin",
+          code: "few-games",
+          reason: "Too few games this season to judge.",
+        });
+      }
     });
 
     const shown = evaluated.filter(makesBoard);
     const weak = evaluated.length - shown.length;
+    for (const e of evaluated)
+      if (!makesBoard(e))
+        drops.push({
+          ...dropBase(e.m, e),
+          stage: "signal",
+          code: "under-55",
+          reason: `Flow Signal ${e.s.signal} is under ${MIN_SIGNAL_TO_SHOW}.`,
+        });
     if (weak)
       skipped.push({
         market: `${weak} more markets`,
@@ -280,7 +338,12 @@ export async function runScan(
     step(`${shown.length} plays made the board`);
 
     // 4. Save (rating-rule plays first, so they're never cut from the left-off list)
-    saveBoard(db, date, scanId, shown, [...ruled, ...skipped], new Set(upcoming.map((g) => g.id)));
+    saveBoard(db, date, scanId, shown, [...ruled, ...skipped], new Set(upcoming.map((g) => g.id)), drops);
+    const counts = new Map<string, number>();
+    for (const d of drops) counts.set(d.stage, (counts.get(d.stage) ?? 0) + 1);
+    step(
+      `Logged ${drops.length} markets that didn't make the board (${[...counts].map(([k, v]) => `${k} ${v}`).join(", ")})`,
+    );
 
     // 5. Research the top plays
     if (deps.research && opts.research !== false) {
@@ -339,6 +402,7 @@ async function propQuotes(
   cfg: Config,
   date: string,
   step: Step,
+  drops: Drop[] = [],
 ): Promise<Quote[]> {
   const left = odds.credits.remaining;
   if (left == null) return [];
@@ -372,14 +436,22 @@ async function propQuotes(
     if (spent + lastCost > budget) break;
     const lg = g.league as League;
     if (!events.has(lg)) events.set(lg, await odds.events(lg));
-    const ev = events
-      .get(lg)!
-      .find(
-        (e) =>
-          e.home.toLowerCase() === g.home.name.toLowerCase() &&
-          e.away.toLowerCase() === g.away.name.toLowerCase(),
+    const ev = events.get(lg)!.find((e) => sameTeam(e.home, g.home.name) && sameTeam(e.away, g.away.name));
+    if (!ev) {
+      drops.push({
+        stage: "odds",
+        code: "no-event",
+        reason: "The Odds API doesn't list this game (or uses other team names), so no real prop prices.",
+        market: `${g.away.code} @ ${g.home.code} · player props`,
+        league: lg,
+        gameId: g.id,
+      });
+      step(
+        `${lg}: no Odds API event for ${g.away.code} @ ${g.home.code}, so its props use Flow's lines`,
+        "warn",
       );
-    if (!ev) continue;
+      continue;
+    }
     const before = odds.credits.remaining ?? left;
     const q = await odds.props(lg, ev.id, g, DEFAULT_PROP_STATS[lg]);
     lastCost = Math.max(lastCost, before - (odds.credits.remaining ?? before));
@@ -476,22 +548,31 @@ class Ctx {
   }
   roster(lg: League, t: TeamRef) {
     const k = `${lg}:${t.code}`;
-    if (!this.rosters.has(k))
-      this.rosters.set(
-        k,
-        this.sources[lg].roster(t).catch(() => []),
-      );
+    // A failed roster used to turn into an empty team without a word; now it fails loudly (see scan_drops).
+    if (!this.rosters.has(k)) {
+      const p = this.sources[lg].roster(t);
+      p.catch(() => undefined); // handled by whoever awaits it
+      this.rosters.set(k, p);
+    }
     return this.rosters.get(k)!;
   }
   log(lg: League, p: Player) {
-    if (!this.logs.has(p.id)) this.logs.set(p.id, this.sources[lg].playerLog(p, this.date));
-    return this.logs.get(p.id)!;
+    // League in the key: an NHL id and an ESPN id can be the same number.
+    const k = `${lg}:${p.id}`;
+    if (!this.logs.has(k)) {
+      const log = this.sources[lg].playerLog(p, this.date);
+      log.catch(() => undefined);
+      this.logs.set(k, log);
+    }
+    return this.logs.get(k)!;
   }
 
   async player(game: Game, name: string): Promise<Player | undefined> {
     const lg = game.league as League;
-    const [h, a] = await Promise.all([this.roster(lg, game.home), this.roster(lg, game.away)]);
-    return findByName([...h, ...a], name);
+    const [h, a] = await Promise.all(
+      [game.home, game.away].map((t) => this.roster(lg, t).catch(() => [] as Player[])),
+    );
+    return findByName([...h!, ...a!], name);
   }
 
   async evidence(m: Market): Promise<Evidence | null> {
@@ -524,6 +605,7 @@ function saveBoard(
   skipped: { market: string; reason: string }[],
   /** games this scan could score; plays on games that already started stay as they were */
   open: Set<string>,
+  drops: Drop[] = [],
 ) {
   db.transaction((tx) => {
     const rows = shown.map((e) => ({ row: toPlayRow(e.m, e.ev, e.s, scanId, "scan"), q: e.q }));
@@ -555,7 +637,36 @@ function saveBoard(
       .filter((o) => open.has(o.gameId))
       .map((o) => o.id)
       .filter((id) => !keep.has(id) && !pinned.has(id));
-    if (drop.length) tx.delete(playsT).where(inArray(playsT.id, drop)).run();
+    if (drop.length) {
+      // Say which plays left the board on this rescan, so nothing vanishes without a reason.
+      const gone = tx.select().from(playsT).where(inArray(playsT.id, drop)).all();
+      for (const p of gone) {
+        const why = drops.find(
+          (d) =>
+            d.gameId === p.gameId &&
+            d.subject === p.subject &&
+            (d.stat ?? null) === (p.stat ?? null) &&
+            d.stage !== "odds" &&
+            d.stage !== "roster",
+        );
+        drops.push({
+          stage: "rescan",
+          code: why ? `rescan-${why.code}` : "rescan-changed",
+          reason: why
+            ? `Was on the board earlier, gone after this rescan: ${why.reason}`
+            : "Was on the board earlier, gone after this rescan (the line, price or the better side changed).",
+          market: `${p.subject} ${marketLabel({ kind: p.kind as Market["kind"], stat: (p.stat ?? undefined) as StatKey | undefined, side: p.side, line: p.line, subject: p.subject })}`,
+          league: p.league,
+          gameId: p.gameId,
+          subject: p.subject,
+          stat: p.stat,
+          side: p.side,
+          line: p.line,
+          signal: p.signal,
+        });
+      }
+      tx.delete(playsT).where(inArray(playsT.id, drop)).run();
+    }
 
     for (const { row, q } of rows) {
       const existing = tx.select().from(playsT).where(eq(playsT.id, row.id!)).get();
@@ -583,6 +694,7 @@ function saveBoard(
       tx.insert(playsT).values(merged).onConflictDoUpdate({ target: playsT.id, set: merged }).run();
       replaceApiPrices(tx, row.id!, q);
     }
+    saveDrops(tx, scanId, date, drops);
     // A scan after every game started has nothing new to say: keep the earlier left-off list.
     if (!open.size) return;
     tx.delete(leftOff).where(eq(leftOff.date, date)).run();
@@ -716,6 +828,39 @@ export const teamName = (
   g: { home: { code: string; name: string }; away: { code: string; name: string } },
   code?: string | null,
 ) => (!code ? null : g.home.code === code ? g.home.name : g.away.code === code ? g.away.name : null);
+
+/** The fields every drop of a scored market shares. Pass the scored option to include its Signal and form. */
+function dropBase(m: Market, o?: { ev: Evidence; s: Scored }): Drop & { stage: Drop["stage"] } {
+  const l10 = o && m.kind === "prop" ? last10Side(o.ev) : null;
+  return {
+    stage: "signal",
+    code: "",
+    reason: "",
+    market: describe(m),
+    league: m.game.league,
+    gameId: m.game.id,
+    subject: m.subject,
+    stat: m.stat ?? null,
+    side: m.side,
+    line: m.line,
+    signal: o?.s.signal ?? null,
+    last10Hits: l10?.hits ?? null,
+    last10Games: l10?.games ?? null,
+  };
+}
+
+/** Last-10 hits for the side the evidence was built for. */
+function last10Side(ev: Evidence) {
+  const values = ev.log.map((g) => g.value).filter((v): v is number => v != null);
+  const l = last10(values, ev.compareLine);
+  const games = Math.min(values.length, 10);
+  const recent = values.slice(-10);
+  const hits =
+    ev.compareSide === "Over"
+      ? recent.filter((v) => v > ev.compareLine).length
+      : recent.filter((v) => v < ev.compareLine).length;
+  return { hits, games, best: l.side };
+}
 
 const describe = (m: Market) =>
   `${m.game.away.code} @ ${m.game.home.code} · ${m.kind === "prop" ? m.subject + " " : ""}${marketLabel(m)}`;

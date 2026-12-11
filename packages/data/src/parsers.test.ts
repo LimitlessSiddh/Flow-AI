@@ -150,3 +150,22 @@ describe("names", () => {
     expect(findByName(people, "jaylen brown")?.name).toBe("Jaylen Brown");
   });
 });
+
+describe("team and player matching across sources", () => {
+  it("treats differently spelled team names as the same team", async () => {
+    const { sameTeam } = await import("./names.js");
+    expect(sameTeam("LA Clippers", "Los Angeles Clippers")).toBe(true);
+    expect(sameTeam("St. Louis Blues", "St Louis Blues")).toBe(true);
+    expect(sameTeam("Montréal Canadiens", "Montreal Canadiens")).toBe(true);
+    expect(sameTeam("LA Clippers", "Los Angeles Lakers")).toBe(false);
+  });
+
+  it("finds players whose first name is shortened or punctuated", async () => {
+    const { findByName } = await import("./names.js");
+    const roster = [{ name: "Herbert Jones" }, { name: "R.J. Barrett" }, { name: "Jalen Williams" }, { name: "Jaylin Williams" }];
+    expect(findByName(roster, "Herb Jones")?.name).toBe("Herbert Jones");
+    expect(findByName(roster, "RJ Barrett")?.name).toBe("R.J. Barrett");
+    // two Williams starting "Ja": too close to call, so no match rather than a wrong one
+    expect(findByName(roster, "Ja Williams")).toBeUndefined();
+  });
+});

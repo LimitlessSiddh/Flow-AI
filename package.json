@@ -21,6 +21,7 @@
     "picks": "pnpm --filter @flow/worker run picks",
     "ratings": "pnpm --filter @flow/worker run ratings",
     "rating-rule": "pnpm --filter @flow/worker run rating-rule",
+    "daily-check": "pnpm --filter @flow/worker run daily-check",
     "health": "pnpm --filter @flow/worker run doctor",
     "db:migrate": "pnpm --filter @flow/db migrate",
     "build": "pnpm -r build",

@@ -14,10 +14,10 @@ describe("estimateLine", () => {
     expect(estimateLine(vals, LINE_RULES.NHL.points!)).toBe(1.5);
   });
 
-  it("skips a stat too lumpy to split near 50/50", () => {
-    // about 1 shot a game: over 0.5 in 75% of games, over 1.5 in 25%. Either line hands one side a lock.
+  it("keeps a stat too lumpy to split near 50/50 at the closest line", () => {
+    // about 1 shot a game: over 0.5 in 75% of games, over 1.5 in 25%. Nearest the player's average wins.
     const vals = [1, 0, 2, 1, 1, 0, 2, 1, 1, 3, 0, 1, 2, 1, 0, 1];
-    expect(estimateLine(vals, { min: 0.5 })).toBeNull();
+    expect(estimateLine(vals, { min: 0.5 })).toBe(1.5);
   });
 
   it("skips small roles and thin samples", () => {
@@ -27,6 +27,14 @@ describe("estimateLine", () => {
 
   it("uses 0.5 for yes/no props", () => {
     expect(estimateLine([0, 1, 0, 0, 1, 0, 0, 1], LINE_RULES.NHL.goals!)).toBe(0.5);
+  });
+
+  it("keeps the lowest line for a player who clears it too often to split 50/50", () => {
+    // Derrick White's threes, Oct 20 to Dec 9 2026: 2+ in each of the last 9 games.
+    const white = [3, 2, 1, 1, 1, 2, 1, 1, 4, 1, 1, 3, 4, 1, 0, 2, 2, 2, 2, 2, 4, 2, 2];
+    expect(estimateLine(white, LINE_RULES.NBA.threes!)).toBe(1.5);
+    // Rarely clearing the lowest line is still skipped.
+    expect(estimateLine([0, 1, 0, 1, 0, 2, 1, 0, 1, 0], LINE_RULES.NBA.threes!)).toBeNull();
   });
 });
 
@@ -41,5 +49,22 @@ describe("propCreditBudget", () => {
     expect(daysUntilReset("2026-11-27")).toBe(4);
     expect(daysUntilReset("2026-12-01")).toBe(31);
     expect(daysUntilReset("2026-11-10", 15)).toBe(5);
+  });
+});
+
+describe("lineVerdict", () => {
+  it("names the reason when there's no line", async () => {
+    const { lineVerdict } = await import("./lines.js");
+    expect(lineVerdict([1, 2], LINE_RULES.NBA.threes!).reason).toBe("few-games");
+    expect(lineVerdict([0, 0, 1, 0, 0, 1, 0, 0, 0, 1], LINE_RULES.NBA.threes!).reason).toBe("below-min");
+    expect(
+      lineVerdict([8, 8, 8, 2, 8, 8, 8, 2, 8, 8, 8, 2, 8, 8, 8, 2], LINE_RULES.NBA.rebounds!).reason,
+    ).toBe("closest");
+    expect(
+      lineVerdict(
+        [3, 2, 1, 1, 1, 2, 1, 1, 4, 1, 1, 3, 4, 1, 0, 2, 2, 2, 2, 2, 4, 2, 2],
+        LINE_RULES.NBA.threes!,
+      ),
+    ).toEqual({ line: 1.5, reason: "floor" });
   });
 });
