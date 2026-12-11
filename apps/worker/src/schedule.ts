@@ -12,18 +12,22 @@ import { REPO_ROOT } from "@flow/db";
  *   week, so the later runs catch late stats and the login run catches up after the Mac was off.
  * - scan: 9 AM each day. Builds the morning board (games, plays, Flow research). A Mac that slept through 9 AM
  *   scans as soon as it wakes. A scan after tip-off leaves started games' plays as they were.
+ * - check: right after each scheduled scan, and again at 11 AM. Looks for anything that cost good plays (a scan
+ *   that never ran, games without prices, hot props cut, steady winners missing) and shows a banner if it finds
+ *   something. Read-only.
  * - close: every 10 minutes while the Mac is awake. It stops straight away unless a game starts within 40
  *   minutes, and pays Odds API credits only for your own prop picks, once per game.
  */
 export const LABEL_PREFIX = "com.flow";
 export const GRADE_HOURS = [2, 5, 8];
 export const SCAN_HOURS = [9];
+export const CHECK_HOURS = [11];
 export const CLOSE_EVERY_SEC = 600;
 
 export interface JobSpec {
   label: string;
   args: string[];
-  /** launchd StartCalendarInterval hours, or a fixed interval in seconds */
+  /** launchd StartCalendarInterval hours (at minute 0), or a fixed interval in seconds */
   hours?: number[];
   everySec?: number;
   runAtLoad: boolean;
@@ -62,6 +66,13 @@ export function jobSpecs(p: Paths): JobSpec[] {
       hours: SCAN_HOURS,
       runAtLoad: false,
       log: join(p.logDir, "scan.log"),
+    },
+    {
+      label: `${LABEL_PREFIX}.check`,
+      args: [p.node, ...cli, "daily-check", "--scheduled"],
+      hours: CHECK_HOURS,
+      runAtLoad: false,
+      log: join(p.logDir, "check.log"),
     },
     {
       label: `${LABEL_PREFIX}.close`,

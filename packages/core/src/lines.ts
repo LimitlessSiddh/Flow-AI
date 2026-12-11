@@ -51,9 +51,18 @@ export const MIN_GAMES_FOR_LINE = 8;
  */
 export const MAX_SPLIT_GAP = 0.15;
 
-export function estimateLine(values: number[], rule: LineRule): number | null {
-  if (values.length < MIN_GAMES_FOR_LINE) return null;
-  if (rule.fixed != null) return rule.fixed;
+/** Why Flow did or didn't guess a line for a stat. */
+export type LineVerdict =
+  | { line: number; reason: "ok" | "fixed" | "floor" }
+  | { line: null; reason: "few-games" | "below-min" | "lumpy"; nearest?: number; over?: number };
+
+/**
+ * Flow's guess at a book's line, with the reason when there isn't one. Every "no line" here is a market
+ * that never reaches the board, so the scan logs the reason (see scan_drops).
+ */
+export function lineVerdict(values: number[], rule: LineRule): LineVerdict {
+  if (values.length < MIN_GAMES_FOR_LINE) return { line: null, reason: "few-games" };
+  if (rule.fixed != null) return { line: rule.fixed, reason: "fixed" };
   const center = 0.5 * mean(values) + 0.5 * mean(values.slice(-10));
   let best: { line: number; gap: number; dist: number; over: number } | null = null;
   const lo = Math.floor(Math.min(...values));
@@ -75,10 +84,17 @@ export function estimateLine(values: number[], rule: LineRule): number | null {
     if (!best || gap < best.gap - 1e-9 || (Math.abs(gap - best.gap) <= 1e-9 && dist < best.dist))
       best = { line, gap, dist, over };
   }
-  if (!best || best.line < rule.min) return null;
-  // A steady player who clears the lowest line most nights (2+ threes in 9 straight) still has that line.
-  if (best.gap > MAX_SPLIT_GAP && !(best.line === rule.min && best.over > 0.5)) return null;
-  return best.line;
+  if (!best) return { line: null, reason: "few-games" };
+  if (best.line < rule.min) return { line: null, reason: "below-min", nearest: best.line, over: best.over };
+  if (best.gap <= MAX_SPLIT_GAP) return { line: best.line, reason: "ok" };
+  // Books always post a stat's lowest line, so a steady player who clears it most nights
+  // (Derrick White, 2+ threes in 9 straight) keeps that line instead of vanishing.
+  if (best.line === rule.min && best.over > 0.5) return { line: best.line, reason: "floor" };
+  return { line: null, reason: "lumpy", nearest: best.line, over: best.over };
+}
+
+export function estimateLine(values: number[], rule: LineRule): number | null {
+  return lineVerdict(values, rule).line;
 }
 
 /**

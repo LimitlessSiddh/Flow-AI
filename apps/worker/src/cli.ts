@@ -3,6 +3,8 @@ import { openDb, scans, eq } from "@flow/db";
 import {
   closeSoonGames,
   defaultDeps,
+  describeCheck,
+  runDailyCheck,
   describeGradeRun,
   getRecord,
   gradeOpenPlays,
@@ -50,6 +52,9 @@ const HELP = `Flow worker
       Check the rating rule (no Overs under 80 overall, no Unders 80+) against graded picks and Flow's plays.
   pnpm health
       Check every data source and your research tool from this computer.
+  pnpm daily-check [YYYY-MM-DD]
+      Look over a day's board for anything that cost good plays: missing scans, games without prices, data that
+      failed, hot props that got cut, steady winners that disappeared. Runs after the 9 AM scan and at 11 AM.
 `;
 
 async function main() {
@@ -70,7 +75,17 @@ async function main() {
   if (cmd === "doctor") return doctor(cfg);
   if (cmd === "schedule") return schedule(rest[0]);
   if (
-    !["scan", "settle", "grade", "close", "record", "picks", "ratings", "rating-rule"].includes(cmd ?? "")
+    ![
+      "scan",
+      "settle",
+      "grade",
+      "close",
+      "record",
+      "picks",
+      "ratings",
+      "rating-rule",
+      "daily-check",
+    ].includes(cmd ?? "")
   ) {
     console.log(HELP);
     return;
@@ -222,14 +237,32 @@ async function main() {
     for (const st of s.steps)
       console.log(`${st.level === "info" ? " " : st.level === "warn" ? "!" : "x"} ${st.text}`);
     if (scheduled) notify("Flow", `Today's board is ready (${d}).`);
+    const check = runDailyCheck(db, d, scheduled ? "schedule" : "manual");
+    console.log(describeCheck(check));
+    alertCheck(check, scheduled);
     if (s.oddsCreditsRemaining != null)
       console.log(`  Odds API credits left this month: ${s.oddsCreditsRemaining}`);
+    return;
+  }
+
+  if (cmd === "daily-check") {
+    const d = date ?? today;
+    const check = runDailyCheck(db, d, scheduled ? "schedule" : "manual");
+    console.log(`${scheduled ? stamp() + "  " : ""}${describeCheck(check)}`);
+    alertCheck(check, scheduled);
     return;
   }
 
   const d = date ?? addDays(today, -1);
   const n = await settleDate(db, deps.sources, d);
   console.log(`Graded ${d}: ${n.picks} of your picks, ${n.history} Flow plays, ${n.plays} on the board.`);
+}
+
+/** A banner when the daily check finds something that needs a look. */
+function alertCheck(r: ReturnType<typeof runDailyCheck>, scheduled: boolean) {
+  const alerts = r.findings.filter((f) => f.level === "alert");
+  if (!scheduled || !alerts.length) return;
+  notify("Flow daily check", `${alerts.length} to look at: ${alerts.map((a) => a.title).join("; ")}`);
 }
 
 function schedule(action = "status") {

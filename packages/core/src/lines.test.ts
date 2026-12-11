@@ -51,3 +51,20 @@ describe("propCreditBudget", () => {
     expect(daysUntilReset("2026-11-10", 15)).toBe(5);
   });
 });
+
+describe("lineVerdict", () => {
+  it("names the reason when there's no line", async () => {
+    const { lineVerdict } = await import("./lines.js");
+    expect(lineVerdict([1, 2], LINE_RULES.NBA.threes!).reason).toBe("few-games");
+    expect(lineVerdict([0, 0, 1, 0, 0, 1, 0, 0, 0, 1], LINE_RULES.NBA.threes!).reason).toBe("below-min");
+    expect(
+      lineVerdict([8, 8, 8, 2, 8, 8, 8, 2, 8, 8, 8, 2, 8, 8, 8, 2], LINE_RULES.NBA.rebounds!).reason,
+    ).toBe("lumpy");
+    expect(
+      lineVerdict(
+        [3, 2, 1, 1, 1, 2, 1, 1, 4, 1, 1, 3, 4, 1, 0, 2, 2, 2, 2, 2, 4, 2, 2],
+        LINE_RULES.NBA.threes!,
+      ),
+    ).toEqual({ line: 1.5, reason: "floor" });
+  });
+});

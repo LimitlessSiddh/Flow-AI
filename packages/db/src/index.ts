@@ -20,6 +20,7 @@ export {
   like,
   notInArray,
   or,
+  lt,
   lte,
   sql,
 } from "drizzle-orm";

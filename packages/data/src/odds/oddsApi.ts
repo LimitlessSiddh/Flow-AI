@@ -1,6 +1,6 @@
 import type { League } from "@flow/core";
 import { fetchJson } from "../http.js";
-import { normName } from "../names.js";
+import { sameTeam } from "../names.js";
 import type { Game, StatKey } from "../types.js";
 
 /**
@@ -105,18 +105,16 @@ export class OddsApi {
 }
 
 export function matchGame(home: string, away: string, games: Game[]): Game | undefined {
-  const h = normName(home);
-  const a = normName(away);
-  return games.find((g) => normName(g.home.name) === h && normName(g.away.name) === a);
+  return games.find((g) => sameTeam(g.home.name, home) && sameTeam(g.away.name, away));
 }
 
 export function parseGameLines(ev: Json, games: Game[]): Quote[] {
   const game = matchGame(str(ev.home_team), str(ev.away_team), games);
   if (!game) return [];
   const teamCode = (name: string) =>
-    normName(name) === normName(game.home.name)
+    sameTeam(name, game.home.name)
       ? game.home.code
-      : normName(name) === normName(game.away.name)
+      : sameTeam(name, game.away.name)
         ? game.away.code
         : null;
   const out: Quote[] = [];
