@@ -40,6 +40,18 @@ export const STEADY_WINS = 3;
 /** Board shrank under this share of its usual plays per game. */
 export const SMALL_BOARD = 0.5;
 export const LOW_CREDITS = 60;
+/** Look back this many days for days with no scan at all. */
+export const MISSED_LOOKBACK = 3;
+
+/**
+ * The 9 AM scan only runs if the Mac is awake then. This lets a job that runs often (closing prices, every
+ * 10 minutes while awake) build today's board late instead of not at all: after 9 AM, once, if no scan has
+ * started today.
+ */
+export function needsCatchUpScan(db: Db, date: string, localHour: number, scanHour = 9): boolean {
+  if (localHour < scanHour) return false;
+  return !db.select({ id: scans.id }).from(scans).where(eq(scans.date, date)).get();
+}
 
 const list = (xs: string[], n = 8) => (xs.length > n ? [...xs.slice(0, n), `and ${xs.length - n} more`] : xs);
 
@@ -58,6 +70,17 @@ export function dailyCheck(db: Db, date: string, now = new Date()): CheckReport 
     alert("Today's scan failed", [scan.steps.filter((s) => s.level === "error").at(-1)?.text ?? ""]);
   if (scan?.status === "running" && minutesSince(scan.startedAt, now) > 30)
     alert("Today's scan is stuck", [`Started ${scan.startedAt} and never finished.`]);
+
+  // 1b. Days the Mac slept through: no board at all, so nothing else here could warn about them.
+  const missed: string[] = [];
+  for (let i = 1; i <= MISSED_LOOKBACK; i++) {
+    const d = addDays(date, -i);
+    if (!db.select({ id: scans.id }).from(scans).where(eq(scans.date, d)).get()) missed.push(d);
+  }
+  if (missed.length)
+    alert("Days with no board", [
+      `No scan ran on ${missed.reverse().join(", ")}. The Mac was probably asleep or off at 9 AM.`,
+    ]);
 
   // 2. Warnings the scan wrote (sources down, prices missing, research failing).
   const warns = [...new Set((scan?.steps ?? []).filter((s) => s.level !== "info").map((s) => s.text))];
