@@ -240,6 +240,11 @@ describe("daily check", () => {
 
   it("says all clear on a normal day", async () => {
     const db = openDb(":memory:");
+    const { scans } = await import("@flow/db");
+    for (const d of ["2026-12-08", "2026-12-09", "2026-12-10"])
+      db.insert(scans)
+        .values({ id: d, date: d, startedAt: `${d}T14:00:00Z`, status: "done", steps: [] })
+        .run();
     await runScan(db, cfg, DATE, deps({}, { ...nba(), playerLog: async () => log(whiteThrees) }));
     const check = dailyCheck(db, DATE, new Date(`${DATE}T15:00:00Z`));
     expect(check.findings.filter((f) => f.level === "alert").map((f) => [f.title, f.detail])).toEqual([]);
@@ -253,5 +258,20 @@ describe("daily check", () => {
       .run();
     const check = dailyCheck(db, DATE);
     expect(check.findings[0]).toMatchObject({ level: "alert", title: "No scan ran today" });
+  });
+});
+
+describe("missed mornings", () => {
+  it("flags days with no board and asks for a catch-up scan after 9 AM", async () => {
+    const { needsCatchUpScan } = await import("./check.js");
+    const db = openDb(":memory:");
+    expect(needsCatchUpScan(db, DATE, 8)).toBe(false); // before 9 AM: wait for the morning job
+    expect(needsCatchUpScan(db, DATE, 14)).toBe(true); // woke at 2 PM, no board yet
+    await runScan(db, cfg, DATE, deps());
+    expect(needsCatchUpScan(db, DATE, 14)).toBe(false); // only once
+    const check = dailyCheck(db, DATE, new Date(`${DATE}T15:00:00Z`));
+    const f = check.findings.find((x) => x.title === "Days with no board");
+    expect(f?.level).toBe("alert");
+    expect(f!.detail[0]).toContain("2026-12-08, 2026-12-09, 2026-12-10");
   });
 });

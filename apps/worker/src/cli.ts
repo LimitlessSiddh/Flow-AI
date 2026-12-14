@@ -4,6 +4,7 @@ import {
   closeSoonGames,
   defaultDeps,
   describeCheck,
+  needsCatchUpScan,
   runDailyCheck,
   describeGradeRun,
   getRecord,
@@ -131,6 +132,18 @@ async function main() {
           ? `${stamp()}  Closing prices are already being saved; skipped.`
           : `${stamp()}  Saved ${r.updated} closing prices for ${r.games} games starting soon.`,
       );
+    // The Mac slept through 9 AM: build today's board now (once), then run the daily check.
+    const hour = Number(
+      new Date().toLocaleString("en-CA", { timeZone: cfg.timezone, hour: "2-digit", hour12: false }),
+    );
+    if (scheduled && needsCatchUpScan(db, today, hour)) {
+      console.log(`${stamp()}  No board yet today (the Mac was asleep at 9 AM). Scanning now.`);
+      await runScan(db, cfg, today, deps, {});
+      notify("Flow", `Today's board is ready (${today}). Built late: the Mac was asleep at 9 AM.`);
+      const check = runDailyCheck(db, today, "schedule");
+      console.log(describeCheck(check));
+      alertCheck(check, true);
+    }
     return;
   }
 
