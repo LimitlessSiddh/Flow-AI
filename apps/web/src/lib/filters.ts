@@ -10,7 +10,7 @@ export interface FilterState {
   savedOnly: boolean;
   /** only plays whose price is a good price */
   goodPrice: boolean;
-  sort: "signal" | "value" | "time";
+  sort: "rank" | "signal" | "value" | "time";
 }
 
 export const DEFAULT_FILTERS: FilterState = {
@@ -22,8 +22,17 @@ export const DEFAULT_FILTERS: FilterState = {
   watch: true,
   savedOnly: false,
   goodPrice: false,
-  sort: "signal",
+  sort: "rank",
 };
+
+/**
+ * Saved filters from before "Best first" existed kept Flow Signal as the default sort. Move them over once,
+ * so the board opens best first; a sort picked after that is kept.
+ */
+export function upgradeSavedFilters(saved: Partial<FilterState> & { sortV?: number }): Partial<FilterState> {
+  if (saved.sortV === 2) return saved;
+  return { ...saved, sort: saved.sort === "signal" || !saved.sort ? "rank" : saved.sort };
+}
 
 const MARKET_LABEL: Record<string, string> = {
   prop: "Player props",
@@ -71,6 +80,7 @@ export function filterPlays(board: Board, f: FilterState, past: boolean, only?: 
   const sig = (p: PlaySummary) => p.signal ?? -1;
   // id breaks ties so the list keeps the same order on every refresh
   r.sort((a, b) => a.id.localeCompare(b.id));
+  if (f.sort === "rank") r.sort((a, b) => b.rank - a.rank);
   if (f.sort === "signal") r.sort((a, b) => sig(b) - sig(a));
   if (f.sort === "value") r.sort((a, b) => (b.value ?? -99) - (a.value ?? -99));
   if (f.sort === "time")

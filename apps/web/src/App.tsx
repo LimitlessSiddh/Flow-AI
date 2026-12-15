@@ -17,7 +17,14 @@ import { SearchBar } from "./components/SearchBar";
 import { SearchResults, type BetTab } from "./components/SearchResults";
 import { Toast, type ToastMsg } from "./components/Toast";
 import { useBoard, useInvalidate, useMeta, usePlayState } from "./hooks/queries";
-import { activeFilters, DEFAULT_FILTERS, filterPlays, pickGame, type FilterState } from "./lib/filters";
+import {
+  activeFilters,
+  DEFAULT_FILTERS,
+  filterPlays,
+  pickGame,
+  upgradeSavedFilters,
+  type FilterState,
+} from "./lib/filters";
 import { buildIndex, EMPTY_SEARCH, runSearch, type SearchQuery } from "./lib/search";
 import { load, save } from "./lib/store";
 
@@ -36,13 +43,13 @@ export function App() {
 
   const [f, setF] = useState<FilterState>(() => ({
     ...DEFAULT_FILTERS,
-    ...load("flow-filters", {}),
+    ...upgradeSavedFilters(load("flow-filters", {})),
     game: "all",
   }));
   const setFilters = (p: Partial<FilterState>) =>
     setF((cur) => {
       const next = { ...cur, ...p };
-      save("flow-filters", { ...next, game: "all" });
+      save("flow-filters", { ...next, game: "all", sortV: 2 });
       return next;
     });
 
