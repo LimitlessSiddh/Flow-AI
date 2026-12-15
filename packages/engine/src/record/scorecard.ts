@@ -17,6 +17,7 @@ import {
   type ScorecardReport,
   type ScorecardSegment,
   type ScoreRow,
+  historyChance,
 } from "@flow/core";
 import { STAT_LABEL, type StatKey } from "@flow/data";
 import { and, eq, gte, lte, picks as picksT, playHistory, sql, type Db } from "@flow/db";
@@ -195,8 +196,8 @@ function loadHistory(db: Db, q: ScorecardQuery, version: string): HistoryRow[] {
       })}`,
       outcome: (h.outcome as Outcome | null) ?? null,
       odds: h.odds,
-      // with no price, Flow's chance is its form-based rate
-      chance: h.estimate ?? h.model,
+      // with no price: the estimated-line chance, else the form rate
+      chance: historyChance(h),
       closeOdds: h.odds != null && sameLine(h.closeLine, h.line) ? h.closeOdds : null,
     }));
 }

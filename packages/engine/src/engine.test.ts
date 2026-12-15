@@ -347,7 +347,7 @@ describe("anytime touchdown props", () => {
     await runScan(db, cfg, DATE, {
       sources: { NBA: { ...empty, league: "NBA" }, NFL: src, NHL: empty },
       odds: null,
-      espnLines: async (lg) => (lg === "NFL" ? [td(cheap.name, 260), td(pricey.name, -150)] : []),
+      espnLines: async (lg) => (lg === "NFL" ? [td(cheap.name, 200), td(pricey.name, -150)] : []),
       research,
       now: () => new Date(),
     });
@@ -359,6 +359,20 @@ describe("anytime touchdown props", () => {
     expect(kai.value!).toBeGreaterThan(0);
     // -150 needs 60%, more than Flow's chance, so it stays off the board
     expect(plays.find((p) => p.subject === pricey.name)).toBeUndefined();
+  });
+
+  it("keeps long-shot TD prices off the board even when Flow's chance beats them", async () => {
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, {
+      sources: { NBA: { ...empty, league: "NBA" }, NFL: src, NHL: empty },
+      odds: null,
+      // +260 needs 27.8%: Flow's ~38% beats it, but long shots went 2-27 in the Dec 14 review
+      espnLines: async (lg) => (lg === "NFL" ? [td(cheap.name, 260)] : []),
+      research,
+      now: () => new Date(),
+    });
+    const plays = getBoard(db, DATE, o).plays.filter((p) => p.stat === "anytimeTd");
+    expect(plays.find((p) => p.subject === cheap.name)).toBeUndefined();
   });
 });
 

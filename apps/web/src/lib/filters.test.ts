@@ -7,6 +7,7 @@ import {
   gamePlays,
   pickGame,
   railGames,
+  upgradeSavedFilters,
   type FilterState,
 } from "./filters";
 
@@ -125,5 +126,26 @@ describe("activeFilters", () => {
     ).toEqual(["Player props", "Real prices", "Warm and Hot", "Watch off", "Starred only"]);
     expect(activeFilters(f({ minSig: 80 }))).toEqual(["Hot only"]);
     expect(activeFilters(f({ goodPrice: true }))).toEqual(["Good price only"]);
+  });
+});
+
+describe("best first", () => {
+  const ranked = {
+    games: board.games,
+    plays: [
+      play("hot", "nba1", "NBA", { signal: 90, rank: 290 }),
+      play("warm", "nba1", "NBA", { signal: 72, rank: 472 }),
+      play("mild", "nba2", "NBA", { signal: 58, rank: 158 }),
+    ],
+  } as unknown as Board;
+  it("is the default order, and only reorders", () => {
+    expect(DEFAULT_FILTERS.sort).toBe("rank");
+    expect(ids(filterPlays(ranked, f(), false))).toEqual(["warm", "hot", "mild"]);
+    expect(ids(filterPlays(ranked, f({ sort: "signal" }), false))).toEqual(["hot", "warm", "mild"]);
+  });
+  it("moves an old saved Flow Signal sort over once, then keeps what you pick", () => {
+    expect(upgradeSavedFilters({ sort: "signal" }).sort).toBe("rank");
+    expect(upgradeSavedFilters({ sort: "time" }).sort).toBe("time");
+    expect(upgradeSavedFilters({ sort: "signal", sortV: 2 } as never).sort).toBe("signal");
   });
 });

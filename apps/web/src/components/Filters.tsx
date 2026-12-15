@@ -58,6 +58,7 @@ export function Filters({
       <label className="sel">
         Sort
         <select value={f.sort} onChange={(e) => set({ sort: e.target.value as FilterState["sort"] })}>
+          <option value="rank">Best first</option>
           <option value="signal">Flow Signal</option>
           <option value="value">Bet value</option>
           <option value="time">Start time</option>

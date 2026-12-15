@@ -1,4 +1,4 @@
-import { impliedFromAmerican, payoutPerUnit } from "./odds.js";
+import { americanToDecimal, decimalToAmerican, impliedFromAmerican, payoutPerUnit } from "./odds.js";
 import { cleared } from "./form.js";
 import { FORM_WEIGHT, SIGNAL_VERSION } from "./score.js";
 
@@ -53,6 +53,28 @@ export function profitUnits(outcome: Outcome, odds: number | null): number | nul
  */
 export function clvPoints(takenOdds: number, closeOdds: number): number {
   return (impliedFromAmerican(closeOdds) - impliedFromAmerican(takenOdds)) * 100;
+}
+
+/**
+ * A parlay's result from its legs: one loss loses it, a leg still waiting keeps it waiting, void and push legs
+ * drop out, and the price is the product of the remaining legs' prices. null odds when any counted leg has none.
+ */
+export function parlayResult(legs: { outcome: Outcome | null; odds: number | null }[]): {
+  outcome: Outcome | null;
+  odds: number | null;
+} {
+  if (legs.some((l) => l.outcome === "loss")) return { outcome: "loss", odds: parlayOdds(legs) };
+  if (legs.some((l) => l.outcome == null)) return { outcome: null, odds: parlayOdds(legs) };
+  const live = legs.filter((l) => l.outcome === "win");
+  if (!live.length) return { outcome: "void", odds: null };
+  return { outcome: "win", odds: parlayOdds(live) };
+}
+
+function parlayOdds(legs: { outcome: Outcome | null; odds: number | null }[]): number | null {
+  const counted = legs.filter((l) => l.outcome !== "void" && l.outcome !== "push");
+  if (!counted.length || counted.some((l) => l.odds == null)) return null;
+  const dec = counted.reduce((d, l) => d * americanToDecimal(l.odds!), 1);
+  return Math.round(decimalToAmerican(dec));
 }
 
 /** One graded or pending bet, as the record math sees it. */

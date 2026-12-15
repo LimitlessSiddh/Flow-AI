@@ -67,6 +67,8 @@ export interface PlaySummary {
   estimate: number | null;
   value: number | null;
   valueLabel: ValueLabel | null;
+  /** "Best first" order (see boardRank): higher shows first. Ordering only, never hides a play. */
+  rank: number;
   price: PlayPrice | null;
   isPreferredBook: boolean;
   watch: string[];
@@ -202,6 +204,8 @@ export interface PickView {
   profit: number | null;
   source: string;
   note: string | null;
+  /** legs of one parlay share this id; the record counts the parlay once, so a leg has no profit of its own */
+  parlay: string | null;
 }
 
 export interface RecordSplit {
@@ -250,6 +254,10 @@ export interface PickInput {
   odds?: string | null;
   outcome?: Outcome | null;
   note?: string | null;
+  /** book the price came from ("betmgm_ca_on"); Betway when left out */
+  book?: string | null;
+  /** legs of one parlay share an id */
+  parlay?: string | null;
 }
 
 export type ScoreGroup = "league" | "kind" | "stat" | "tier" | "value";

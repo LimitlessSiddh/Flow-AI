@@ -11,3 +11,4 @@ export * from "./scorecard.js";
 export * from "./board.js";
 export * from "./rating.js";
 export * from "./altline.js";
+export * from "./rank.js";

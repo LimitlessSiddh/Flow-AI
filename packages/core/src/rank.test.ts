@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { boardRank, estimatedLineChance, historyChance, pickLeaks } from "./rank.js";
+import { parlayResult } from "./record.js";
+import { watchReasons } from "./score.js";
+
+const play = { signal: 70, odds: -200, lineSource: "book" as const, kind: "prop", side: "Over" };
+
+describe("boardRank", () => {
+  it("puts Warm plays in the price sweet spot above the hottest Signal", () => {
+    const warmSweet = boardRank(play);
+    const hot = boardRank({ ...play, signal: 88 });
+    expect(warmSweet).toBeGreaterThan(hot);
+  });
+  it("drops heavy favorites and estimated-line Overs below the same play otherwise", () => {
+    expect(boardRank({ ...play, odds: -350 })).toBeLessThan(boardRank(play));
+    const est = { ...play, odds: null, lineSource: "estimated" as const };
+    expect(boardRank({ ...est, side: "Under" })).toBeGreaterThan(boardRank(est));
+  });
+  it("breaks ties with the Signal", () => {
+    expect(boardRank({ ...play, signal: 72 })).toBeGreaterThan(boardRank(play));
+  });
+});
+
+describe("estimated-line chance", () => {
+  it("pulls the form rate toward 50% and nudges Unders up, Overs down", () => {
+    expect(estimatedLineChance(0.6, "Over")).toBeCloseTo(0.5 + 0.55 * 0.1 - 0.06, 6);
+    expect(estimatedLineChance(0.6, "Under")).toBeCloseTo(0.5 + 0.55 * 0.1 + 0.06, 6);
+    expect(estimatedLineChance(null, "Over")).toBeNull();
+  });
+  it("is used only for unpriced estimated-line props", () => {
+    const base = { estimate: null, model: 0.6, lineSource: "estimated", kind: "prop", side: "Over" };
+    expect(historyChance(base)).toBeCloseTo(estimatedLineChance(0.6, "Over")!, 6);
+    expect(historyChance({ ...base, estimate: 0.55 })).toBe(0.55);
+    expect(historyChance({ ...base, lineSource: "book" })).toBe(0.6);
+  });
+});
+
+describe("pickLeaks", () => {
+  it("names each money leak from the review", () => {
+    const leaks = pickLeaks({ kind: "prop", side: "Under", odds: -120, signal: 90, parlay: "a" });
+    expect(leaks).toHaveLength(4);
+    expect(pickLeaks({ kind: "moneyline", side: null, odds: -350, signal: 70, parlay: null })[0]).toContain(
+      "78%",
+    );
+  });
+  it("says nothing about a sweet-spot pick", () => {
+    expect(pickLeaks({ kind: "moneyline", side: null, odds: -180, signal: 72, parlay: null })).toEqual([]);
+  });
+});
+
+describe("heavy favorite Watch note", () => {
+  const form = {
+    windows: [],
+    season: { games: 20, avg: 0, rate: 0.5, sd: 1 },
+    streak: 0,
+    playedRecent: 10,
+  };
+  it("flags -300 or shorter, and only that", () => {
+    expect(watchReasons({ form, sourceCount: 1, odds: -300 })[0]).toContain("75%");
+    expect(watchReasons({ form, sourceCount: 1, odds: -299 })).toEqual([]);
+  });
+});
+
+describe("parlayResult", () => {
+  it("loses on any losing leg and wins at the product of the winning legs' prices", () => {
+    expect(
+      parlayResult([
+        { outcome: "win", odds: -110 },
+        { outcome: "loss", odds: 150 },
+      ]).outcome,
+    ).toBe("loss");
+    const w = parlayResult([
+      { outcome: "win", odds: 100 },
+      { outcome: "win", odds: 100 },
+      { outcome: "void", odds: -500 },
+    ]);
+    expect(w).toEqual({ outcome: "win", odds: 300 });
+  });
+  it("waits while a leg is open and voids when every leg is void", () => {
+    expect(
+      parlayResult([
+        { outcome: "win", odds: -110 },
+        { outcome: null, odds: -110 },
+      ]).outcome,
+    ).toBeNull();
+    expect(parlayResult([{ outcome: "void", odds: -110 }]).outcome).toBe("void");
+  });
+});

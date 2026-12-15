@@ -1,6 +1,7 @@
 import {
   addDays,
   betValue,
+  boardRank,
   flowEstimate,
   impliedFromAmerican,
   profitUnits,
@@ -113,6 +114,13 @@ function summarize(
     estimate: flowEstimate(p.model, pr?.odds ?? null),
     value,
     valueLabel: value == null ? null : valueLabel(value),
+    rank: boardRank({
+      signal: p.signal,
+      odds: pr?.odds ?? null,
+      lineSource: p.lineSource === "estimated" ? "estimated" : "book",
+      kind: p.kind,
+      side: p.side,
+    }),
     price: pr ? toPrice(pr, o.preferredBook) : null,
     isPreferredBook: pr?.book === MANUAL_BOOK,
     watch: p.watch,

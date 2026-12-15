@@ -218,6 +218,8 @@ export const picks = sqliteTable(
     flowLine: real("flow_line"),
     source: text("source").notNull(), // board | manual | import
     note: text("note"),
+    /** legs of one parlay share this id; the record counts them as one bet */
+    parlay: text("parlay"),
     ...closeColumns(),
     ...gradeColumns(),
     gradedBy: text("graded_by"), // flow | you

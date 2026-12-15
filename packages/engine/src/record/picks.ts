@@ -46,6 +46,10 @@ export const PickInputSchema = z.object({
     .transform((x) => (x == null ? x : String(x))),
   outcome: OutcomeSchema.nullish(),
   note: z.string().max(280).nullish(),
+  /** the book the price came from, as Flow names books ("betmgm_ca_on"); Betway when left out */
+  book: z.string().trim().min(2).max(40).nullish(),
+  /** legs of one parlay share an id, so the record counts the parlay once */
+  parlay: z.string().trim().min(1).max(40).nullish(),
 });
 
 export const PickPatchSchema = z
@@ -196,16 +200,25 @@ export async function logPick(
   const linked = db.select({ id: picksT.id }).from(picksT).where(eq(picksT.playId, id)).get();
   const linkPlay = play && (!linked || linked.id === existing?.id);
   // No price typed: keep the one already logged, else the price Flow had for the same line.
-  let price: { odds: number; book: string } | null = odds != null ? { odds, book: "betway" } : null;
+  let price: { odds: number; book: string } | null =
+    odds != null ? { odds, book: input.book ?? "betway" } : null;
   if (!price && existing?.odds != null) price = { odds: existing.odds, book: existing.book ?? "betway" };
   if (!price && play && (play.kind === "moneyline" || play.line === line)) {
     const p = getPlay(db, id, o)?.price;
     if (p) price = { odds: p.odds, book: p.book };
   }
   const at = now.toISOString();
+  // Logging the same bet again without a result keeps the grade it already has.
   const graded = input.outcome
     ? { outcome: input.outcome, gradedBy: "you", gradedAt: at, resultValue: null }
-    : { outcome: null, gradedBy: null, gradedAt: null, resultValue: null };
+    : existing?.outcome
+      ? {
+          outcome: existing.outcome,
+          gradedBy: existing.gradedBy,
+          gradedAt: existing.gradedAt,
+          resultValue: existing.resultValue,
+        }
+      : { outcome: null, gradedBy: null, gradedAt: null, resultValue: null };
   const row: NewPick = {
     id: existing?.id ?? randomUUID(),
     playId: linkPlay ? id : null,
@@ -226,6 +239,7 @@ export async function logPick(
     ...flowNumbers(play, line, price?.odds ?? null),
     source: existing?.source ?? source,
     note: input.note?.trim() || null,
+    parlay: input.parlay ?? existing?.parlay ?? null,
     ...graded,
     createdAt: existing?.createdAt ?? at,
     updatedAt: at,
