@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { openDb, picks as picksT, playHistory, plays as playsT, userState, eq, type GameRow } from "@flow/db";
 import type { Game, LeagueSource, Player, PlayerGame, Quote, TeamGameResult, TeamRef } from "@flow/data";
+import { FORM_WEIGHT } from "@flow/core";
 import { loadConfig } from "../config.js";
 import { clearStarred, getBoard, restoreStarred, setManualPrice, setPlayState } from "../board.js";
 import { runScan, type ScanDeps } from "../scan.js";
@@ -20,6 +21,7 @@ import {
   updatePick,
 } from "./picks.js";
 import { exportCsv, getRecord } from "./report.js";
+import { describeReview, modelReview } from "./review.js";
 
 const DATE = "2026-11-27";
 const START = "2026-11-28T00:00:00Z";
@@ -194,7 +196,7 @@ describe("My Record", () => {
       book: "betmgm_ca_on",
       onBoard: true,
       subjectId: "espn:9",
-      modelVersion: expect.stringContaining("form0.35"),
+      modelVersion: expect.stringContaining(`form${FORM_WEIGHT}`),
     });
 
     // you type your Betway price and log the bet
@@ -415,6 +417,67 @@ describe("My Record", () => {
     ]);
     expect(r.errors).toHaveLength(2);
     expect(r.errors[0]).toContain("Knicks");
+  });
+
+  it("counts a parlay once, keeps the book you named, and keeps grades on a re-import", async () => {
+    const h = harness();
+    const legs = [
+      {
+        date: DATE,
+        league: "NBA",
+        kind: "moneyline",
+        subject: "Magic",
+        odds: "+100",
+        outcome: "win",
+        parlay: "p1",
+      },
+      {
+        date: DATE,
+        league: "NBA",
+        kind: "prop",
+        subject: "Marcus Hale",
+        stat: "points",
+        side: "Over",
+        line: 8.5,
+        odds: "-110",
+        book: "betmgm_ca_on",
+        outcome: "loss",
+        parlay: "p1",
+      },
+    ];
+    const first = await importPicks(h.db, h.deps.sources, legs, o);
+    expect(first.errors).toEqual([]);
+    expect(first.logged.map((p) => [p.book, p.parlay])).toEqual([
+      ["betway", "p1"],
+      ["betmgm_ca_on", "p1"],
+    ]);
+    // the same file again, without results, keeps the grades
+    const again = await importPicks(
+      h.db,
+      h.deps.sources,
+      legs.map(({ outcome: _, ...l }) => l),
+      o,
+    );
+    expect(again.logged.map((p) => p.outcome)).toEqual(["win", "loss"]);
+    const r = getRecord(h.db, { view: "picks", from: null, to: DATE });
+    expect([r.stats.won, r.stats.lost, r.stats.priced]).toEqual([0, 1, 1]);
+    expect(r.profit).toBe(-10);
+    expect(r.byKind.find((k) => k.key === "parlay")?.stats.lost).toBe(1);
+    expect(r.picks.every((p) => p.profit == null)).toBe(true);
+  });
+
+  it("builds the weekly model review from stored picks and plays", async () => {
+    const h = harness();
+    await importPicks(
+      h.db,
+      h.deps.sources,
+      [{ date: DATE, league: "NBA", kind: "moneyline", subject: "Magic", odds: "-350", outcome: "win" }],
+      o,
+    );
+    const r = modelReview(h.db, { from: null, to: DATE });
+    expect(r.picks.overall.won).toBe(1);
+    expect(r.pickPrice.map((l) => l.label)).toEqual(["-300 or shorter"]);
+    expect(describeReview(r)).toContain("Your picks: 1-0-0");
   });
 
   it("logs a second line on the same market as its own pick, and a repeat as no copy", async () => {

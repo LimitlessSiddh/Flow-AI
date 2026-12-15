@@ -89,10 +89,11 @@ export function modelProbability(form: FormSummary, k = 12): number | null {
 
 /**
  * How far Flow moves away from the market. Betting markets are hard to beat, so Flow's estimate starts at the
- * price's own chance and moves part of the way toward what recent form says. 0.35 = 35% of the way.
- * Tracked results will tell us whether to raise or lower it.
+ * price's own chance and moves part of the way toward what recent form says. 0.10 = 10% of the way.
+ * Dec 14 2026 review: on 1,248 graded priced plays the price alone predicted best (fitted weight 0 to 0.05),
+ * and plays where form disagreed with the price by 3+ points hit 47.5%. Was 0.35. Re-fit with `pnpm review`.
  */
-export const FORM_WEIGHT = 0.35;
+export const FORM_WEIGHT = 0.1;
 
 /** Flow's chance the play hits, given its form-based rate and the price. */
 export function flowEstimate(model: number | null, odds: number | null, weight = FORM_WEIGHT): number | null {
@@ -115,11 +116,20 @@ export function betValue(model: number | null, odds: number | null): number | nu
 export const MIN_CHANCE_FOR_PRICE_SHOW = 0.2;
 
 /**
+ * Lowest chance the book's own price must give before a yes/no prop can show on price alone.
+ * Dec 14 2026 review: anytime TD plays priced under 30% (longer than about +233) went 2-27; the ones at 30%
+ * or more went 10-8. Plays that clear the normal Signal bar still show whatever their price.
+ */
+export const MIN_IMPLIED_FOR_PRICE_SHOW = 0.3;
+
+/**
  * Long-shot yes/no props like anytime touchdown hit in under half of games by nature, so the hit-rate Signal
- * hides them even at a good price. They show when Flow's chance beats the price's chance instead.
+ * hides them even at a good price. They show when Flow's chance beats the price's chance instead, as long as
+ * the price itself isn't a long shot.
  */
 export function beatsPrice(model: number | null, odds: number | null): boolean {
   if (model == null || model < MIN_CHANCE_FOR_PRICE_SHOW) return false;
+  if (odds == null || impliedFromAmerican(odds) < MIN_IMPLIED_FOR_PRICE_SHOW) return false;
   const v = betValue(model, odds);
   return v != null && v > 0;
 }
@@ -139,7 +149,15 @@ export interface WatchInput {
   priceAgeMinutes?: number | null;
   sourceCount: number;
   availability?: "ok" | "questionable" | "out" | "unknown";
+  /** the price Flow shows, American */
+  odds?: number | null;
 }
+
+/**
+ * At this price or shorter a play needs about 75% to break even. Dec 14 2026 review: Siddh's picks here went
+ * 12-5 (71%) and still lost money. A Watch note, not a block: the play stays on the board.
+ */
+export const HEAVY_FAVORITE_ODDS = -300;
 
 /** Reasons to label a play "Watch": it can still show, but the evidence is thin. */
 export function watchReasons(input: WatchInput): string[] {
@@ -152,6 +170,10 @@ export function watchReasons(input: WatchInput): string[] {
     r.push(`The price is ${Math.round(input.priceAgeMinutes / 60)} hours old. Check it before betting.`);
   if (input.availability === "questionable") r.push("Listed as questionable. Check the final injury report.");
   if (input.sourceCount === 0) r.push("No news source confirmed the context yet.");
+  if (input.odds != null && input.odds <= HEAVY_FAVORITE_ODDS)
+    r.push(
+      `Priced ${input.odds}, so it needs to hit ${Math.round(impliedFromAmerican(input.odds) * 100)}% just to break even.`,
+    );
   return r;
 }
 

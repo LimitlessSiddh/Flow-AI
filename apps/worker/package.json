@@ -17,7 +17,8 @@
     "schedule": "tsx src/cli.ts schedule",
     "ratings": "tsx src/cli.ts ratings",
     "rating-rule": "tsx src/cli.ts rating-rule",
-    "daily-check": "tsx src/cli.ts daily-check"
+    "daily-check": "tsx src/cli.ts daily-check",
+    "review": "tsx src/cli.ts review"
   },
   "dependencies": {
     "@flow/core": "workspace:*",

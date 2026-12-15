@@ -17,6 +17,8 @@ import {
   type RecordRow,
   type RecordSplit,
   type RecordView,
+  historyChance,
+  parlayResult,
 } from "@flow/core";
 import { STAT_LABEL, type StatKey } from "@flow/data";
 import { and, asc, eq, gte, lte, picks as picksT, playHistory, type Db } from "@flow/db";
@@ -46,6 +48,7 @@ interface Entry extends RecordRow {
 }
 
 const KIND_LABEL: Record<string, string> = {
+  parlay: "Parlays",
   prop: "Player props",
   moneyline: "Moneylines",
   spread: "Spreads",
@@ -56,22 +59,55 @@ const asOutcome = (x: string | null) => (x as Outcome | null) ?? null;
 /** The close only compares with your price when it's for the same line. */
 const sameLine = (a: number | null, b: number | null) => a === b;
 
+/** Picks as the record counts them: each parlay once, priced from its legs (see parlayResult). */
+function pickEntries(picks: PickView[]): Entry[] {
+  const single = (p: PickView): Entry => ({
+    date: p.date,
+    league: p.league,
+    kind: p.kind,
+    signal: p.signal,
+    value: p.value,
+    startTime: p.startTime,
+    outcome: p.outcome,
+    odds: p.odds,
+    chance: p.estimate,
+    closeOdds: p.clv == null ? null : p.closeOdds,
+  });
+  const out: Entry[] = [];
+  const parlays = new Map<string, PickView[]>();
+  for (const p of picks) {
+    if (!p.parlay) out.push(single(p));
+    else parlays.set(p.parlay, [...(parlays.get(p.parlay) ?? []), p]);
+  }
+  for (const legs of parlays.values()) {
+    const { outcome, odds } = parlayResult(legs);
+    const leagues = [...new Set(legs.map((l) => l.league))];
+    const starts = legs
+      .map((l) => l.startTime)
+      .filter((t): t is string => t != null)
+      .sort();
+    const chances = legs.map((l) => l.estimate);
+    out.push({
+      date: [...legs].sort((a, b) => a.date.localeCompare(b.date))[0]!.date,
+      league: leagues.length === 1 ? leagues[0]! : "Mixed",
+      kind: "parlay",
+      signal: null,
+      value: null,
+      startTime: starts[0] ?? null,
+      outcome,
+      odds,
+      chance: chances.every((c) => c != null) ? chances.reduce((a, c) => a! * c!, 1) : null,
+      closeOdds: null,
+    });
+  }
+  return out;
+}
+
 export function getRecord(db: Db, q: RecordQuery): RecordReport {
   const picks = q.view === "picks" ? loadPicks(db, q) : [];
   const entries: Entry[] =
     q.view === "picks"
-      ? picks.map((p) => ({
-          date: p.date,
-          league: p.league,
-          kind: p.kind,
-          signal: p.signal,
-          value: p.value,
-          startTime: p.startTime,
-          outcome: p.outcome,
-          odds: p.odds,
-          chance: p.estimate,
-          closeOdds: p.clv == null ? null : p.closeOdds,
-        }))
+      ? pickEntries(picks)
       : loadHistory(db, q).map((h) => ({
           date: h.date,
           league: h.league,
@@ -81,8 +117,8 @@ export function getRecord(db: Db, q: RecordQuery): RecordReport {
           startTime: h.startTime,
           outcome: asOutcome(h.outcome),
           odds: h.odds,
-          // with no price, Flow's chance is its form-based rate
-          chance: h.estimate ?? h.model,
+          // with no price: the estimated-line chance, else the form rate
+          chance: historyChance(h),
           closeOdds: h.odds != null && sameLine(h.closeLine, h.line) ? h.closeOdds : null,
         }));
 
@@ -122,7 +158,7 @@ export function getRecord(db: Db, q: RecordQuery): RecordReport {
     byKind: split(
       (e) => e.kind,
       (k) => KIND_LABEL[k] ?? k,
-      ["prop", "moneyline", "spread", "total"],
+      ["prop", "moneyline", "spread", "total", "parlay"],
     ),
     byLeague: split(
       (e) => e.league,
@@ -194,7 +230,8 @@ export function loadPicks(db: Db, q: Omit<RecordQuery, "view">): PickView[] {
         p.odds != null && p.closeOdds != null && sameLine(p.closeLine, p.line)
           ? Math.round(clvPoints(p.odds, p.closeOdds) * 100) / 100
           : null;
-      const units = outcome ? profitUnits(outcome, p.odds) : null;
+      // a parlay leg's money is counted once, on the parlay
+      const units = outcome && !p.parlay ? profitUnits(outcome, p.odds) : null;
       return {
         id: p.id,
         playId: p.playId,
@@ -233,6 +270,7 @@ export function loadPicks(db: Db, q: Omit<RecordQuery, "view">): PickView[] {
         profit: units == null ? null : dollars(units),
         source: p.source,
         note: p.note,
+        parlay: p.parlay ?? null,
       };
     });
 }

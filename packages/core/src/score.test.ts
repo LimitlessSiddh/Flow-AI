@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { summarizeForm } from "./form.js";
 import {
   beatsPrice,
+  FORM_WEIGHT,
   betValue,
   blendSignal,
   flowSignal,
@@ -93,7 +94,7 @@ describe("value", () => {
     // last 10 = 6/10 and season = 6/10. Season pulled toward 50%: (6 + 3) / 16 = 0.5625.
     const expected = (6 + 12 * 0.5625) / 22;
     expect(p).toBeCloseTo(expected, 5);
-    expect(betValue(p, -115)).toBeCloseTo(0.35 * (expected - 115 / 215) * 100, 5);
+    expect(betValue(p, -115)).toBeCloseTo(FORM_WEIGHT * (expected - 115 / 215) * 100, 5);
   });
 
   it("doesn't call a 9-of-10 run in a 10-game season a 90% chance", () => {
@@ -129,9 +130,13 @@ describe("watchReasons", () => {
 });
 
 describe("beatsPrice", () => {
-  it("shows a long shot when Flow's chance beats the price", () => {
-    expect(beatsPrice(0.4, 250)).toBe(true); // +250 needs 28.6%
+  it("shows a yes/no prop when Flow's chance beats the price", () => {
+    expect(beatsPrice(0.4, 200)).toBe(true); // +200 needs 33.3%
     expect(beatsPrice(0.4, -110)).toBe(false); // -110 needs 52.4%
+  });
+  it("skips long-shot prices even when Flow's chance beats them", () => {
+    expect(beatsPrice(0.4, 250)).toBe(false); // +250 needs 28.6%, under the 30% floor
+    expect(beatsPrice(0.35, 400)).toBe(false);
   });
   it("needs a price and a real chance", () => {
     expect(beatsPrice(0.4, null)).toBe(false);

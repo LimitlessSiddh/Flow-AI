@@ -1,9 +1,11 @@
-import { addDays, isIsoDate, LEAGUES, localDate, type League } from "@flow/core";
+import { addDays, isIsoDate, LEAGUES, localDate, pickLeaks, type League } from "@flow/core";
 import { openDb, scans, eq } from "@flow/db";
 import {
   closeSoonGames,
   defaultDeps,
   describeCheck,
+  describeReview,
+  modelReview,
   needsCatchUpScan,
   runDailyCheck,
   describeGradeRun,
@@ -41,10 +43,14 @@ const HELP = `Flow worker
       with Flow closed.
   pnpm record [YYYY-MM-DD]
       Print your record and Flow's record up to a date (default: today).
+  pnpm review [--from YYYY-MM-DD] [YYYY-MM-DD]
+      Weekly model review: your picks by price and Signal, Flow's board by Signal and Best-first rank, whether
+      Flow's chances are honest, and the best-fitting form weight. Read-only.
   pnpm picks chances
       Add Flow's chance to picks that have none, from the board play for the same market (redone at your line).
   pnpm picks import <file.json>
       Log bets from a file: { "picks": [{ "date", "league", "kind", "subject", "stat", "side", "line", "odds", "outcome" }] }
+      Optional per pick: "book" (e.g. "betmgm_ca_on" when Betway had no price) and "parlay" (same id on every leg).
   pnpm ratings [--force] [--league NBA,NHL]
       Refresh video game overalls (NBA 2K, Madden, NHL) shown next to player names. Scans do this every 3 days.
   pnpm ratings import <file.json>
@@ -86,6 +92,7 @@ async function main() {
       "ratings",
       "rating-rule",
       "daily-check",
+      "review",
     ].includes(cmd ?? "")
   ) {
     console.log(HELP);
@@ -209,6 +216,14 @@ async function main() {
     return;
   }
 
+  if (cmd === "review") {
+    const fromArg = rest[rest.indexOf("--from") + 1];
+    const from = rest.includes("--from") && fromArg && isIsoDate(fromArg) ? fromArg : null;
+    const to = rest.filter((x) => x !== from).find(isIsoDate) ?? today;
+    console.log(describeReview(modelReview(db, { from, to })));
+    return;
+  }
+
   if (cmd === "picks" && rest[0] === "chances") {
     const { filled, missing } = fillPickChances(db);
     console.log(`Added Flow's chance to ${filled} picks. ${missing} had no Flow play to work from.`);
@@ -234,6 +249,7 @@ async function main() {
             ? `spread ${p.line}`
             : p.kind;
       console.log(`  ok  ${p.date} ${p.subject} ${what}${p.outcome ? ` (${p.outcome})` : ""}`);
+      for (const leak of pickLeaks(p)) console.log(`      ! ${leak}`);
     }
     for (const e of errors) console.log(`  x   ${e}`);
     console.log(`Logged ${logged.length} picks${errors.length ? `, ${errors.length} need fixing` : ""}.`);

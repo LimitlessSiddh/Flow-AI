@@ -803,6 +803,7 @@ export function refreshFlags(db: Db, date: string, bookOrder: string[], now = ne
       priceAgeMinutes: price ? minutesOld(price.retrievedAt, now) : null,
       sourceCount: p.researchedBy ? srcs.length : 1, // don't flag "no sources" when research never ran
       availability: p.availability?.status,
+      odds: price?.odds ?? null,
     });
     if (!price) watch.push("No price found for this market yet. Add your Betway price.");
     // Plays you added by hand, or kept from an earlier scan, can break the rating rule: say so.
