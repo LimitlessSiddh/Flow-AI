@@ -125,6 +125,8 @@ export const api = {
       method: "POST",
       body: json({ date }),
     }),
+  moveStarred: (ids: string[], stage: StarStage) =>
+    req<{ prev: StarSnapshot[] }>("/api/starred/move", { method: "POST", body: json({ ids, stage }) }),
   clearStarred: (date: string, scope: "rest" | "all") =>
     req<{ prev: StarSnapshot[] }>("/api/starred/clear", { method: "POST", body: json({ date, scope }) }),
   restoreStarred: (prev: StarSnapshot[]) =>

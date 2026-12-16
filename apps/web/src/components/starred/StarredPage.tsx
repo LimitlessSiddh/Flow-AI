@@ -17,7 +17,13 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
-import { useClearStarred, useLogFinalList, usePlayState, useRestoreStarred } from "../../hooks/queries";
+import {
+  useClearStarred,
+  useLogFinalList,
+  useMoveStarred,
+  usePlayState,
+  useRestoreStarred,
+} from "../../hooks/queries";
 import { fmtDay, fmtOdds, fmtTime, fmtValue, hit, marketShort, pct0 } from "../../lib/format";
 import { load, save } from "../../lib/store";
 import { FormTape } from "../FormTape";
@@ -25,20 +31,13 @@ import { TeamLogo, TeamPair } from "../TeamLogo";
 import { PageHead } from "../PageHead";
 
 type Toast = (text: string, undo?: () => void) => void;
-type SortKey = "who" | "kind" | "odds" | "chance" | "value" | "signal" | "tape";
-
-const KIND: Record<string, string> = {
-  prop: "Player prop",
-  moneyline: "Moneyline",
-  spread: "Spread",
-  total: "Game total",
-};
+type SortKey = "who" | "odds" | "chance" | "value" | "signal" | "tape";
 
 /** Bigger is better in every numeric column, so "best" is always the max. Odds compare by payout. */
 const payout = (p: PlaySummary) =>
   p.price ? (p.price.odds > 0 ? p.price.odds : -10000 / p.price.odds) : null;
 const hits10 = (p: PlaySummary) => p.log.filter((g) => g.value != null && hit(p, g.value)).length;
-const SORT: Record<Exclude<SortKey, "who" | "kind">, (p: PlaySummary) => number | null> = {
+const SORT: Record<Exclude<SortKey, "who">, (p: PlaySummary) => number | null> = {
   odds: payout,
   chance: (p) => p.estimate,
   value: (p) => p.value,
@@ -109,6 +108,7 @@ export function StarredPage({
   const logM = useLogFinalList();
   const clearM = useClearStarred();
   const restoreM = useRestoreStarred();
+  const moveM = useMoveStarred();
   /** "Clear all" asks once: the first press arms it for a few seconds. */
   const [arming, setArming] = useState(false);
   useEffect(() => {
@@ -116,10 +116,13 @@ export function StarredPage({
     const t = window.setTimeout(() => setArming(false), 4000);
     return () => clearTimeout(t);
   }, [arming]);
-  const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>(() =>
-    load("flow-starred-sort", { k: "signal" as SortKey, dir: -1 as const }),
-  );
+  const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>(() => {
+    const s = load("flow-starred-sort", { k: "signal" as SortKey, dir: -1 as const });
+    // the Bet type column (sort key "kind") is gone; fall back to Signal
+    return s.k === "who" || s.k in SORT ? s : { k: "signal", dir: -1 };
+  });
   const [picked, setPicked] = useState<string[]>([]);
+  const [anchor, setAnchor] = useState<string | null>(null);
   const [h2h, setH2h] = useState(false);
   const [cutsOpen, setCutsOpen] = useState(() => load("flow-starred-cuts", true));
   const [goal, setGoalState] = useState(savedGoal);
@@ -132,9 +135,7 @@ export function StarredPage({
   };
   const sortBy = (k: SortKey) => {
     const next =
-      sort.k === k
-        ? { k, dir: (sort.dir * -1) as 1 | -1 }
-        : { k, dir: (k === "who" || k === "kind" ? 1 : -1) as 1 | -1 };
+      sort.k === k ? { k, dir: (sort.dir * -1) as 1 | -1 } : { k, dir: (k === "who" ? 1 : -1) as 1 | -1 };
     setSort(next);
     save("flow-starred-sort", next);
   };
@@ -176,7 +177,6 @@ export function StarredPage({
 
   const rows = [...review].sort((a, b) => {
     if (sort.k === "who") return a.subject.localeCompare(b.subject) * sort.dir;
-    if (sort.k === "kind") return (KIND[a.kind] ?? a.kind).localeCompare(KIND[b.kind] ?? b.kind) * sort.dir;
     const f = SORT[sort.k];
     return ((f(a) ?? -Infinity) - (f(b) ?? -Infinity)) * sort.dir || (b.signal ?? 0) - (a.signal ?? 0);
   });
@@ -189,13 +189,44 @@ export function StarredPage({
   const isBest = (k: keyof typeof SORT, p: PlaySummary) => best[k] != null && SORT[k](p) === best[k];
   const mateNo = (p: PlaySummary) => list.findIndex((x) => x.gameId === p.gameId) + 1;
 
-  const pickedRows = picked.map((id) => review.find((p) => p.id === id)).filter((p): p is PlaySummary => !!p);
-  const togglePick = (id: string) =>
-    setPicked((x) => {
-      const next = x.includes(id) ? x.filter((y) => y !== id) : x.length >= 3 ? x : [...x, id];
-      if (next.length < 2) setH2h(false);
-      return next;
-    });
+  // ticks only count plays still in review, in the order they show on screen
+  const ticked = rows.filter((p) => picked.includes(p.id));
+  const canCompare = ticked.length >= 2 && ticked.length <= 3;
+  const allTicked = rows.length > 0 && ticked.length === rows.length;
+  /** Tick or untick a play. Shift-click ticks (or unticks) every row between it and the last one you clicked. */
+  const togglePick = (id: string, range: boolean) => {
+    const on = !picked.includes(id);
+    const a = rows.findIndex((p) => p.id === anchor);
+    const b = rows.findIndex((p) => p.id === id);
+    const span =
+      range && a >= 0 && b >= 0 ? rows.slice(Math.min(a, b), Math.max(a, b) + 1).map((p) => p.id) : [id];
+    const next = on ? [...new Set([...picked, ...span])] : picked.filter((x) => !span.includes(x));
+    setPicked(next);
+    setAnchor(id);
+    if (rows.filter((p) => next.includes(p.id)).length < 2) setH2h(false);
+  };
+  const tickAll = () => {
+    setPicked(allTicked ? [] : rows.map((p) => p.id));
+    setH2h(false);
+  };
+  /** Keep or scratch every ticked play, in on-screen order, with one Undo. */
+  const moveTicked = (stage: "list" | "cut") => {
+    const ids = ticked.map((p) => p.id);
+    const n = `${ids.length} ${ids.length === 1 ? "play" : "plays"}`;
+    setPicked([]);
+    setH2h(false);
+    setConfirming(false);
+    moveM.mutate(
+      { ids, stage },
+      {
+        onSuccess: ({ prev }) =>
+          toast(stage === "list" ? `Kept ${n}. They're on your final list.` : `Scratched ${n}.`, () =>
+            restoreM.mutate(prev),
+          ),
+        onError: (e) => toast((e as Error).message),
+      },
+    );
+  };
 
   const head = (k: SortKey, label: string, left = false) => {
     const on = sort.k === k;
@@ -216,6 +247,12 @@ export function StarredPage({
       </th>
     );
   };
+  /** Hover card for the "#n" chip: which final-list play shares the game. Fixed, so the table can't clip it. */
+  const [peek, setPeek] = useState<{ x: number; y: number; mate: number } | null>(null);
+  const showPeek = (el: HTMLElement, mate: number) => {
+    const r = el.getBoundingClientRect();
+    setPeek({ x: r.left + r.width / 2, y: r.top, mate });
+  };
   const mark = (on: boolean, text: React.ReactNode) => (on ? <span className="best">{text}</span> : text);
 
   return (
@@ -234,9 +271,9 @@ export function StarredPage({
 
       <div className="st-grid">
         <section className="st-main" aria-label="Compare starred plays">
-          {h2h && pickedRows.length >= 2 && (
+          {h2h && canCompare && (
             <SideBySide
-              plays={pickedRows}
+              plays={ticked}
               games={games}
               fmt={fmt}
               tz={tz}
@@ -251,48 +288,63 @@ export function StarredPage({
           )}
           <div className="st-bar">
             <h2>To review</h2>
-            <span className="muted">
-              {review.length > 0 &&
-                `${review.length} ${review.length === 1 ? "play" : "plays"} · underline = best in column${list.length ? " · #n = same game as list play n" : ""}`}
-            </span>
-            <span className="sp" />
-            {review.length > 0 && (
-              <button
-                className="btn cut"
-                disabled={clearM.isPending}
-                onClick={() => bulk("rest")}
-                title="Scratch every play still in review. Flow still grades them."
-              >
-                <ListX className="ico" />
-                Scratch the rest
-              </button>
+            {ticked.length ? (
+              <>
+                <span className="ticked">
+                  <b>{ticked.length}</b> ticked
+                  <button className="lnk" onClick={() => setPicked([])}>
+                    Untick
+                  </button>
+                </span>
+                <span className="sp" />
+                <button className="btn keep" disabled={moveM.isPending} onClick={() => moveTicked("list")}>
+                  <ListPlus className="ico" />
+                  Keep {ticked.length}
+                </button>
+                <button className="btn cut" disabled={moveM.isPending} onClick={() => moveTicked("cut")}>
+                  <X className="ico" />
+                  Scratch {ticked.length}
+                </button>
+                <button className="btn" disabled={!canCompare} onClick={() => setH2h(true)}>
+                  <Columns2 className="ico" />
+                  {canCompare
+                    ? "Compare side by side"
+                    : ticked.length > 3
+                      ? "Compare 2 or 3"
+                      : "Tick 1 more to compare"}
+                </button>
+              </>
+            ) : (
+              <>
+                <span className="muted">
+                  {review.length > 0 &&
+                    `${review.length} ${review.length === 1 ? "play" : "plays"} · underline = best in column`}
+                </span>
+                <span className="sp" />
+                {review.length > 0 && (
+                  <button className="btn cut" disabled={clearM.isPending} onClick={() => bulk("rest")}>
+                    <ListX className="ico" />
+                    Scratch the rest
+                  </button>
+                )}
+                {onPage.length > 0 && (
+                  <button
+                    className={`btn cut ${arming ? "armed" : ""}`}
+                    disabled={clearM.isPending}
+                    onClick={() => (arming ? bulk("all") : setArming(true))}
+                  >
+                    <Eraser className="ico" />
+                    {arming ? `Clear all ${onPage.length}?` : "Clear all"}
+                  </button>
+                )}
+              </>
             )}
-            {onPage.length > 0 && (
-              <button
-                className={`btn cut ${arming ? "armed" : ""}`}
-                disabled={clearM.isPending}
-                onClick={() => (arming ? bulk("all") : setArming(true))}
-                title="Take every play off the Starred page for this day. My record isn't touched."
-              >
-                <Eraser className="ico" />
-                {arming ? `Clear all ${onPage.length}?` : "Clear all"}
-              </button>
-            )}
-            <button className="btn" disabled={picked.length < 2} onClick={() => setH2h(true)}>
-              <Columns2 className="ico" />
-              {picked.length >= 2
-                ? `Compare ${picked.length} side by side`
-                : picked.length === 1
-                  ? "Pick 1 more to compare"
-                  : "Tick 2 or 3 to compare"}
-            </button>
           </div>
           <div className="tbl-wrap">
             <table className="cmp">
               <colgroup>
                 <col style={{ width: 32 }} />
                 <col />
-                <col style={{ width: 88 }} />
                 <col style={{ width: 72 }} />
                 <col style={{ width: 88 }} />
                 <col style={{ width: 72 }} />
@@ -303,10 +355,19 @@ export function StarredPage({
               <thead>
                 <tr>
                   <th className="l pick">
-                    <span className="sr-only">Pick to compare</span>
+                    {rows.length > 0 && (
+                      <input
+                        type="checkbox"
+                        aria-label={allTicked ? "Untick all" : "Tick all"}
+                        checked={allTicked}
+                        ref={(el) => {
+                          if (el) el.indeterminate = ticked.length > 0 && !allTicked;
+                        }}
+                        onChange={tickAll}
+                      />
+                    )}
                   </th>
                   {head("who", "Play", true)}
-                  {head("kind", "Bet type", true)}
                   {head("odds", "Odds")}
                   {head("chance", "Flow chance")}
                   {head("value", "Value")}
@@ -325,13 +386,17 @@ export function StarredPage({
                     const mate = mateNo(p);
                     return (
                       <tr key={p.id} className={on ? "picked" : undefined}>
-                        <td className="l pick">
+                        <td
+                          className="l pick"
+                          // the whole cell ticks, not just the 15px box
+                          onClick={(e) => e.target === e.currentTarget && togglePick(p.id, e.shiftKey)}
+                        >
                           <input
                             type="checkbox"
-                            aria-label={`Pick ${p.subject} to compare`}
+                            aria-label={`Tick ${p.subject}`}
                             checked={on}
-                            disabled={!on && picked.length >= 3}
-                            onChange={() => togglePick(p.id)}
+                            onClick={(e) => togglePick(p.id, e.shiftKey)}
+                            readOnly
                           />
                         </td>
                         <td className="l">
@@ -344,7 +409,12 @@ export function StarredPage({
                                 {mate > 0 && (
                                   <span
                                     className="chip same"
-                                    title={`Same game as #${mate} on your final list`}
+                                    tabIndex={0}
+                                    aria-label={`Same game as number ${mate} on your final list`}
+                                    onMouseEnter={(e) => showPeek(e.currentTarget, mate)}
+                                    onFocus={(e) => showPeek(e.currentTarget, mate)}
+                                    onMouseLeave={() => setPeek(null)}
+                                    onBlur={() => setPeek(null)}
                                   >
                                     <Link2 className="ico" />#{mate}
                                   </span>
@@ -355,7 +425,6 @@ export function StarredPage({
                             </span>
                           </span>
                         </td>
-                        <td className="l type">{KIND[p.kind] ?? p.kind}</td>
                         <td className="num">
                           {p.price ? (
                             mark(isBest("odds", p), fmtOdds(p.price.odds, fmt))
@@ -395,7 +464,7 @@ export function StarredPage({
                   })
                 ) : (
                   <tr>
-                    <td colSpan={9} className="st-empty">
+                    <td colSpan={8} className="st-empty">
                       {onPage.length ? (
                         <>
                           <b>All reviewed.</b>Every starred play is on your final list or scratched.
@@ -415,6 +484,17 @@ export function StarredPage({
               </tbody>
             </table>
           </div>
+
+          {peek && list[peek.mate - 1] && (
+            <div className="cal-peek st-peek" style={{ left: peek.x, top: peek.y }} aria-hidden="true">
+              <div className="cal-peek-day">Same game as #{peek.mate} on your list</div>
+              <div className="st-peek-play">
+                {who(list[peek.mate - 1]!, games.get(list[peek.mate - 1]!.gameId))} ·{" "}
+                {marketShort(list[peek.mate - 1]!)}
+              </div>
+              <div className="st-peek-note">If that game goes sideways, both can lose together.</div>
+            </div>
+          )}
 
           <section className="cuts" aria-label="Scratched plays">
             <button

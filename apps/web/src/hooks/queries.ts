@@ -1,4 +1,4 @@
-import type { Board, PlaySummary } from "@flow/core";
+import type { Board, PlaySummary, StarStage } from "@flow/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
@@ -79,6 +79,34 @@ export function useClearStarred() {
   const inv = useInvalidate();
   return useMutation({
     mutationFn: (v: { date: string; scope: "rest" | "all" }) => api.clearStarred(v.date, v.scope),
+    onSettled: inv,
+  });
+}
+
+/** Keep or scratch every ticked play. Moves them on screen right away; resolves with what changed, for Undo. */
+export function useMoveStarred() {
+  const qc = useQueryClient();
+  const inv = useInvalidate();
+  return useMutation({
+    mutationFn: (v: { ids: string[]; stage: StarStage }) => api.moveStarred(v.ids, v.stage),
+    onMutate: async (v) => {
+      await qc.cancelQueries({ queryKey: ["board"] });
+      const before = qc.getQueriesData<Board>({ queryKey: ["board"] });
+      const t = Date.now();
+      qc.setQueriesData<Board>({ queryKey: ["board"] }, (b) =>
+        b
+          ? {
+              ...b,
+              plays: b.plays.map((p) => {
+                const i = v.ids.indexOf(p.id);
+                return i < 0 ? p : applyStatePatch(p, { stage: v.stage }, new Date(t + i).toISOString());
+              }),
+            }
+          : b,
+      );
+      return { before };
+    },
+    onError: (_e, _v, ctx) => ctx?.before.forEach(([k, d]) => qc.setQueryData(k, d)),
     onSettled: inv,
   });
 }
