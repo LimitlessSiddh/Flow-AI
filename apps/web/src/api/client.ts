@@ -56,7 +56,8 @@ export async function req<T>(path: string, init?: RequestInit, waits = RETRY_WAI
   };
   let res: Response | null;
   for (let i = 0; ; i++) {
-    // ponytail: retries POSTs too. Safe because a 502 here means the proxy never reached the API.
+    // POSTs retry too: a 502 or refused connection means the request never reached the API, and the
+    // Starred writes are idempotent (saving the list again skips plays already in My record).
     res = await fetch(path, opts).catch(() => null);
     if ((res && !RELOADING.has(res.status)) || i >= waits.length) break;
     await new Promise((r) => setTimeout(r, waits[i]));
