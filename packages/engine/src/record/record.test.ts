@@ -544,9 +544,12 @@ describe("Starred", () => {
         .all()
         .map((p) => p.playId),
     ).toEqual([b!.id, a!.id]);
-    // logging twice doesn't duplicate
-    expect(logFinalList(h.db, DATE, o, h.clock.now).picks).toEqual(first.picks);
+    // logging twice doesn't duplicate, and keeps a price you typed in My record
+    updatePick(h.db, first.picks[0]!, { odds: "+150" });
+    const again = logFinalList(h.db, DATE, o, h.clock.now);
+    expect(again).toMatchObject({ logged: 0, already: 2, picks: first.picks });
     expect(h.db.select().from(picksT).all()).toHaveLength(2);
+    expect(h.db.select().from(picksT).where(eq(picksT.id, first.picks[0]!)).get()?.odds).toBe(150);
 
     // unstarring clears the stage
     setPlayState(h.db, a!.id, { saved: false });

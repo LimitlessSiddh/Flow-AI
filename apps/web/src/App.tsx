@@ -353,6 +353,7 @@ export function App() {
       {view === "starred" &&
         (board && meta && date ? (
           <StarredPage
+            key={date}
             board={board}
             date={date}
             past={past}
