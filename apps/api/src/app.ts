@@ -28,6 +28,7 @@ import {
   setManualPrice,
   setPlayState,
   clearStarred,
+  moveStarred,
   restoreStarred,
   snapshotDate,
   updatePick,
@@ -299,6 +300,14 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
       .object({ date: z.string().refine(isIsoDate).optional(), scope: z.enum(["rest", "all"]) })
       .parse(req.body ?? {});
     return { prev: clearStarred(db, b.date ?? today(), b.scope, deps.now()) };
+  });
+
+  // Starred: keep or scratch the ticked plays in one go, in the order given.
+  app.post("/api/starred/move", async (req) => {
+    const b = z
+      .object({ ids: z.array(z.string().min(1)).min(1).max(500), stage: z.enum(["review", "list", "cut"]) })
+      .parse(req.body);
+    return { prev: moveStarred(db, b.ids, b.stage, deps.now()) };
   });
 
   // Undo for /api/starred/clear.

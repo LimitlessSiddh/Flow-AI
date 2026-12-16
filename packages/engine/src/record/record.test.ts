@@ -3,7 +3,14 @@ import { openDb, picks as picksT, playHistory, plays as playsT, userState, eq, t
 import type { Game, LeagueSource, Player, PlayerGame, Quote, TeamGameResult, TeamRef } from "@flow/data";
 import { FORM_WEIGHT } from "@flow/core";
 import { loadConfig } from "../config.js";
-import { clearStarred, getBoard, restoreStarred, setManualPrice, setPlayState } from "../board.js";
+import {
+  clearStarred,
+  getBoard,
+  moveStarred,
+  restoreStarred,
+  setManualPrice,
+  setPlayState,
+} from "../board.js";
 import { runScan, type ScanDeps } from "../scan.js";
 import { settleDate } from "../settle.js";
 import { captureCloses } from "./close.js";
@@ -555,6 +562,28 @@ describe("Starred", () => {
     setPlayState(h.db, a!.id, { saved: false });
     expect(star(a!.id)).toMatchObject({ saved: false, star: null });
     expect(h.db.select().from(userState).where(eq(userState.playId, a!.id)).get()?.stage).toBeNull();
+  });
+
+  it("keeps ticked plays in on-screen order, and Undo puts them back", async () => {
+    const h = harness();
+    await runScan(h.db, cfg, DATE, h.deps, { research: false });
+    const [a, b] = getBoard(h.db, DATE, o).plays;
+    const at = new Date("2026-11-27T17:00:00Z");
+    for (const p of [a, b]) setPlayState(h.db, p!.id, { saved: true }, at);
+    // the screen shows b above a: both are kept in one go, b first
+    const prev = moveStarred(h.db, [b!.id, a!.id], "list", new Date("2026-11-27T17:02:00Z"));
+    expect(prev.map((p) => p.stage)).toEqual(["review", "review"]);
+    logFinalList(h.db, DATE, o, h.clock.now);
+    expect(
+      h.db
+        .select()
+        .from(picksT)
+        .all()
+        .map((p) => p.playId),
+    ).toEqual([b!.id, a!.id]);
+    restoreStarred(h.db, prev);
+    const stage = (id: string) => getBoard(h.db, DATE, o).plays.find((p) => p.id === id)!.star?.stage;
+    expect([stage(a!.id), stage(b!.id)]).toEqual(["review", "review"]);
   });
 
   it("starring a scratched play puts it back in review instead of wiping it", async () => {

@@ -121,7 +121,12 @@ export const api = {
     req<{ id: string }>(`/api/picks/${encodeURIComponent(id)}`, { method: "PATCH", body: json(patch) }),
   deletePick: (id: string) => req<{ ok: true }>(`/api/picks/${encodeURIComponent(id)}`, { method: "DELETE" }),
   logFinalList: (date: string) =>
-    req<{ logged: number; already: number; picks: string[] }>("/api/starred/log", { method: "POST", body: json({ date }) }),
+    req<{ logged: number; already: number; picks: string[] }>("/api/starred/log", {
+      method: "POST",
+      body: json({ date }),
+    }),
+  moveStarred: (ids: string[], stage: StarStage) =>
+    req<{ prev: StarSnapshot[] }>("/api/starred/move", { method: "POST", body: json({ ids, stage }) }),
   clearStarred: (date: string, scope: "rest" | "all") =>
     req<{ prev: StarSnapshot[] }>("/api/starred/clear", { method: "POST", body: json({ date, scope }) }),
   restoreStarred: (prev: StarSnapshot[]) =>

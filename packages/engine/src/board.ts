@@ -359,6 +359,28 @@ export function clearStarred(db: Db, date: string, scope: "rest" | "all", now = 
   return prev;
 }
 
+/**
+ * Keep or scratch several ticked plays at once. They join the final list in the order given (the order on screen).
+ * Returns where each play was, for Undo.
+ */
+export function moveStarred(db: Db, ids: string[], stage: StarStage, now = new Date()): StarSnapshot[] {
+  const prev: StarSnapshot[] = [];
+  db.transaction((tx) => {
+    ids.forEach((id, i) => {
+      const s = tx.select().from(userState).where(eq(userState.playId, id)).get();
+      prev.push({
+        id,
+        stage: toStage(s?.stage),
+        reason: s?.cutReason ?? null,
+        at: s?.stagedAt ?? null,
+      });
+      // a millisecond apart, so the final list keeps the on-screen order
+      setPlayState(tx, id, { stage }, new Date(now.getTime() + i));
+    });
+  });
+  return prev;
+}
+
 /** Undo a bulk change: put each play back exactly where it was, keeping its place on the final list. */
 export function restoreStarred(db: Db, prev: StarSnapshot[], now = new Date()) {
   db.transaction((tx) => {
