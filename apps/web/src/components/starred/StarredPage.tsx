@@ -147,7 +147,7 @@ export function StarredPage({
     const still =
       prev.stage === "list" && stage !== "list" && p.pick ? " It's still saved in My record." : "";
     toast(text + still, () =>
-      state.mutate({ id: p.id, patch: { stage: prev.stage, cutReason: prev.reason } }),
+      restoreM.mutate([{ id: p.id, stage: prev.stage, reason: prev.reason, at: prev.at }]),
     );
   };
   const bulk = (scope: "rest" | "all") => {
@@ -498,7 +498,12 @@ export function StarredPage({
             logM.mutate(date, {
               onSuccess: (r) => {
                 setConfirming(false);
-                toast(`Saved ${r.logged} ${r.logged === 1 ? "pick" : "picks"} to My record.`);
+                const n = (k: number) => `${k} ${k === 1 ? "pick" : "picks"}`;
+                toast(
+                  r.logged
+                    ? `Saved ${n(r.logged)} to My record.${r.already ? ` ${r.already} already there.` : ""}`
+                    : `All ${n(r.already)} are already in My record.`,
+                );
               },
               onError: (e) => toast((e as Error).message),
             })

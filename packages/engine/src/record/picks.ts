@@ -110,7 +110,7 @@ export function pickFromPlay(db: Db, playId: string, o: BoardOptions, now = new 
 
 /**
  * Log your final list as picks: every play you starred and kept for that day.
- * Plays already logged keep their pick (and any stake or price you added); graded ones are left alone.
+ * Plays already logged keep their pick untouched (any price or line you typed in My record stays).
  */
 export function logFinalList(db: Db, date: string, o: BoardOptions, now = new Date()) {
   const kept = db
@@ -120,8 +120,16 @@ export function logFinalList(db: Db, date: string, o: BoardOptions, now = new Da
     .where(and(eq(playsT.date, date), eq(userState.saved, true), eq(userState.stage, "list")))
     .all()
     .sort((a, b) => (a.stagedAt ?? "").localeCompare(b.stagedAt ?? ""));
-  const picks = kept.map((k) => pickFromPlay(db, k.id, o, now));
-  return { logged: picks.length, picks: picks.map((p) => p.id) };
+  // A play already in My record keeps its pick as is: saving again must not wipe a price or line you typed there.
+  const picks = kept.map(
+    (k) =>
+      db.select({ id: picksT.id }).from(picksT).where(eq(picksT.playId, k.id)).get() ?? {
+        id: pickFromPlay(db, k.id, o, now).id,
+        added: true,
+      },
+  );
+  const added = picks.filter((p) => "added" in p).length;
+  return { logged: added, already: picks.length - added, picks: picks.map((p) => p.id) };
 }
 
 /**
