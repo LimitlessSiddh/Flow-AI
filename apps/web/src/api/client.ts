@@ -44,19 +44,33 @@ export class ApiError extends Error {
   }
 }
 
-async function req<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(path, {
-      ...init,
-      headers: init?.body ? { "content-type": "application/json", ...init.headers } : init?.headers,
-    });
-  } catch {
-    throw new ApiError("Can't reach Flow's backend. Is `pnpm dev` running?", 0);
+/** 502/503/504 come from the dev proxy while the API reloads (a few seconds after an update). */
+const RELOADING = new Set([502, 503, 504]);
+/** Waits between tries, ~6s in all: long enough for the API to come back after a reload. */
+export const RETRY_WAITS_MS = [400, 800, 1200, 1600, 2000];
+
+export async function req<T>(path: string, init?: RequestInit, waits = RETRY_WAITS_MS): Promise<T> {
+  const opts = {
+    ...init,
+    headers: init?.body ? { "content-type": "application/json", ...init.headers } : init?.headers,
+  };
+  let res: Response | null;
+  for (let i = 0; ; i++) {
+    // ponytail: retries POSTs too. Safe because a 502 here means the proxy never reached the API.
+    res = await fetch(path, opts).catch(() => null);
+    if ((res && !RELOADING.has(res.status)) || i >= waits.length) break;
+    await new Promise((r) => setTimeout(r, waits[i]));
   }
+  if (!res) throw new ApiError("Can't reach Flow's backend. Is it running?", 0);
   const body = await res.json().catch(() => ({}));
   if (!res.ok)
-    throw new ApiError((body as { error?: string }).error ?? `Request failed (${res.status})`, res.status);
+    throw new ApiError(
+      (body as { error?: string }).error ??
+        (RELOADING.has(res.status)
+          ? "Flow's backend is restarting. Try again in a moment."
+          : `Request failed (${res.status})`),
+      res.status,
+    );
   return body as T;
 }
 
