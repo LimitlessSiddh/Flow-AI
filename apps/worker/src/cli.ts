@@ -7,6 +7,7 @@ import {
   describeReview,
   modelReview,
   needsCatchUpScan,
+  NO_SCHEDULES,
   runDailyCheck,
   describeGradeRun,
   getRecord,
@@ -144,9 +145,15 @@ async function main() {
       new Date().toLocaleString("en-CA", { timeZone: cfg.timezone, hour: "2-digit", hour12: false }),
     );
     if (scheduled && needsCatchUpScan(db, today, hour)) {
-      console.log(`${stamp()}  No board yet today (the Mac was asleep at 9 AM). Scanning now.`);
-      await runScan(db, cfg, today, deps, {});
-      notify("Flow", `Today's board is ready (${today}). Built late: the Mac was asleep at 9 AM.`);
+      console.log(`${stamp()}  No board yet today. Scanning now.`);
+      try {
+        await runScan(db, cfg, today, deps, {});
+      } catch (e) {
+        // Offline (no schedule loaded): nothing was saved; the next run in 10 minutes tries again, quietly.
+        console.log(`${stamp()}  Scan didn't finish (${e instanceof Error ? e.message : String(e)}).`);
+        return;
+      }
+      notify("Flow", `Today's board is ready (${today}). Built late.`);
       const check = runDailyCheck(db, today, "schedule");
       console.log(describeCheck(check));
       alertCheck(check, true);
@@ -261,7 +268,11 @@ async function main() {
     const d = date ?? today;
     console.log(`Scanning ${d}...`);
     if (scheduled) console.log(`${stamp()}  Morning scan for ${d}`);
-    const id = await runScan(db, cfg, d, deps, { research: !flag("--no-research"), leagues });
+    const id = await runScan(db, cfg, d, deps, { research: !flag("--no-research"), leagues }).catch((e) => {
+      if (scheduled && e instanceof Error && e.message === NO_SCHEDULES)
+        console.log(`${stamp()}  ${NO_SCHEDULES}. Trying again every 10 minutes while the Mac is awake.`);
+      throw e;
+    });
     const s = db.select().from(scans).where(eq(scans.id, id)).get()!;
     for (const st of s.steps)
       console.log(`${st.level === "info" ? " " : st.level === "warn" ? "!" : "x"} ${st.text}`);

@@ -22,6 +22,7 @@ export {
   or,
   lt,
   lte,
+  ne,
   sql,
 } from "drizzle-orm";
 

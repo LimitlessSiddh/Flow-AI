@@ -7,6 +7,7 @@ import {
   gte,
   jobRuns,
   lt,
+  ne,
   playHistory,
   plays as playsT,
   scanDrops,
@@ -14,6 +15,7 @@ import {
   type Db,
 } from "@flow/db";
 import { randomUUID } from "node:crypto";
+import { NO_SCHEDULES } from "./scan.js";
 
 /**
  * The daily check: looks over today's board and Flow's own logs for anything that costs good plays, so Siddh
@@ -45,13 +47,27 @@ export const MISSED_LOOKBACK = 3;
 
 /**
  * The 9 AM scan only runs if the Mac is awake then. This lets a job that runs often (closing prices, every
- * 10 minutes while awake) build today's board late instead of not at all: after 9 AM, once, if no scan has
- * started today.
+ * 10 minutes while awake) build today's board late instead of not at all: after 9 AM, if no scan has
+ * finished or is running today. A scan that failed because no schedule loaded (offline) is retried on each
+ * run; it spent nothing. Any other failure is not retried, so a broken scan can't burn odds credits all day.
  */
 export function needsCatchUpScan(db: Db, date: string, localHour: number, scanHour = 9): boolean {
   if (localHour < scanHour) return false;
-  return !db.select({ id: scans.id }).from(scans).where(eq(scans.date, date)).get();
+  const today = db.select().from(scans).where(eq(scans.date, date)).all();
+  return today.every((s) => s.status === "failed" && failedOffline(s.steps));
 }
+
+/** The scan stopped because no schedule loaded (see NO_SCHEDULES in scan.ts). */
+export const failedOffline = (steps: { text: string; level: string }[]) =>
+  steps.some((st) => st.level === "error" && st.text.includes(NO_SCHEDULES));
+
+/** A scan that got far enough to put a board up (or is still building one). */
+const builtBoard = (db: Db, date: string) =>
+  db
+    .select({ id: scans.id })
+    .from(scans)
+    .where(and(eq(scans.date, date), ne(scans.status, "failed")))
+    .get();
 
 const list = (xs: string[], n = 8) => (xs.length > n ? [...xs.slice(0, n), `and ${xs.length - n} more`] : xs);
 
@@ -75,11 +91,11 @@ export function dailyCheck(db: Db, date: string, now = new Date()): CheckReport 
   const missed: string[] = [];
   for (let i = 1; i <= MISSED_LOOKBACK; i++) {
     const d = addDays(date, -i);
-    if (!db.select({ id: scans.id }).from(scans).where(eq(scans.date, d)).get()) missed.push(d);
+    if (!builtBoard(db, d)) missed.push(d);
   }
   if (missed.length)
     alert("Days with no board", [
-      `No scan ran on ${missed.reverse().join(", ")}. The Mac was probably asleep or off at 9 AM.`,
+      `No board was built on ${missed.reverse().join(", ")}. The Mac was probably asleep, off or offline at 9 AM.`,
     ]);
 
   // 2. Warnings the scan wrote (sources down, prices missing, research failing).

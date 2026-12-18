@@ -275,3 +275,65 @@ describe("missed mornings", () => {
     expect(f!.detail[0]).toContain("2026-12-08, 2026-12-09, 2026-12-10");
   });
 });
+
+// Dec 18 2026: the Mac woke at noon and the scan ran before the internet came back. Every schedule failed,
+// the scan was still marked done with 0 games, and the catch-up scan never ran, so the board stayed empty.
+describe("offline mornings", () => {
+  const offline = (league: "NBA" | "NFL" | "NHL"): LeagueSource => ({
+    league,
+    games: () => Promise.reject(new Error("getaddrinfo ENOTFOUND site.api.espn.com")),
+    teamResults: async () => [],
+    roster: async () => [],
+    playerLog: async () => [],
+  });
+  const offlineDeps = (): ScanDeps =>
+    deps({ sources: { NBA: offline("NBA"), NFL: offline("NFL"), NHL: offline("NHL") } });
+
+  it("fails a scan when no schedule loads, keeps today's board, and lets the catch-up try again", async () => {
+    const { needsCatchUpScan, NO_SCHEDULES } = await import("./index.js");
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, deps());
+    const before = getBoard(db, DATE, o).plays.length;
+    expect(before).toBeGreaterThan(0);
+
+    // A rescan while offline fails and leaves the board alone.
+    await expect(runScan(db, cfg, DATE, offlineDeps())).rejects.toThrow(NO_SCHEDULES);
+    expect(getBoard(db, DATE, o).plays.length).toBe(before);
+
+    // A morning with only offline failures: the catch-up keeps trying until a scan works.
+    const db2 = openDb(":memory:");
+    await expect(runScan(db2, cfg, DATE, offlineDeps())).rejects.toThrow(NO_SCHEDULES);
+    expect(needsCatchUpScan(db2, DATE, 12)).toBe(true);
+    await expect(runScan(db2, cfg, DATE, offlineDeps())).rejects.toThrow(NO_SCHEDULES);
+    expect(needsCatchUpScan(db2, DATE, 12)).toBe(true);
+    await runScan(db2, cfg, DATE, deps());
+    expect(needsCatchUpScan(db2, DATE, 12)).toBe(false);
+    expect(getBoard(db2, DATE, o).plays.length).toBeGreaterThan(0);
+  });
+
+  it("doesn't retry a scan that failed for another reason, so it can't spend credits all day", async () => {
+    const { needsCatchUpScan } = await import("./index.js");
+    const { scans } = await import("@flow/db");
+    const db = openDb(":memory:");
+    const at = `${DATE}T14:00:00Z`;
+    const failed = (text: string) => ({
+      id: text,
+      date: DATE,
+      startedAt: at,
+      status: "failed" as const,
+      steps: [{ at, text, level: "error" as const }],
+    });
+    db.insert(scans).values(failed("Scan failed: The Odds API returned 500")).run();
+    expect(needsCatchUpScan(db, DATE, 12)).toBe(false);
+  });
+
+  it("still counts a day as missed when its only scan failed", async () => {
+    const db = openDb(":memory:");
+    const prev = "2026-12-10";
+    await expect(runScan(db, cfg, prev, offlineDeps())).rejects.toThrow();
+    const f = dailyCheck(db, DATE, new Date(`${DATE}T15:00:00Z`)).findings.find(
+      (x) => x.title === "Days with no board",
+    );
+    expect(f?.detail[0]).toContain(prev);
+  });
+});
