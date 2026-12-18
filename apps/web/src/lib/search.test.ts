@@ -130,7 +130,7 @@ describe("what a search shows", () => {
     expect(runSearch(board, index, EMPTY_SEARCH).active).toBe(false);
   });
 
-  it("looks across every sport, while the other filters still apply", () => {
+  it("looks across every sport and every market (the bet tabs narrow it), while the other filters still apply", () => {
     const only = runSearch(board, index, { text: "leafs", pick: null }).ids;
     const f = { ...DEFAULT_FILTERS, league: "NBA" };
     expect(
@@ -138,7 +138,12 @@ describe("what a search shows", () => {
         .map((p) => p.id)
         .sort(),
     ).toEqual(["matthews", "tor-ml"]);
-    expect(filterPlays(board, { ...f, market: "prop" }, false, only).map((p) => p.id)).toEqual(["matthews"]);
+    expect(
+      filterPlays(board, { ...f, market: "prop" }, false, only)
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual(["matthews", "tor-ml"]);
+    expect(filterPlays(board, { ...f, savedOnly: true }, false, only)).toEqual([]);
   });
 
   it("never changes a play, only which ones show", () => {

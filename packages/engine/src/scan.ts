@@ -45,7 +45,6 @@ import {
   userState,
   type Db,
   type NewPlay,
-  type PriceRow,
 } from "@flow/db";
 import { randomUUID } from "node:crypto";
 import {
@@ -378,7 +377,7 @@ export async function runScan(
       step("AI research is off, so reads use Flow's numbers only.");
     }
 
-    refreshFlags(db, date, bookOrder, deps.now());
+    refreshFlags(db, date);
     const kept = snapshotDate(db, date, { bookOrder, preferredBook: cfg.preferredBook }, deps.now());
     step(`Saved ${kept} plays to Flow's history`);
     db.update(scans)
@@ -795,13 +794,14 @@ export async function researchPlay(
   });
 }
 
-/** Recompute Watch labels and evidence quality from what's stored. */
-export function refreshFlags(db: Db, date: string, bookOrder: string[], now = new Date()) {
+/**
+ * Recompute the evidence Watch labels and evidence quality from what's stored. Price warnings aren't stored:
+ * the board works them out each time it loads (see priceWatchReasons).
+ */
+export function refreshFlags(db: Db, date: string) {
   const rows = db.select().from(playsT).where(eq(playsT.date, date)).all();
   for (const p of rows) {
-    const prices: PriceRow[] = db.select().from(pricesT).where(eq(pricesT.playId, p.id)).all();
     const srcs = db.select().from(sourcesT).where(eq(sourcesT.playId, p.id)).all();
-    const price = pickPrice(prices, bookOrder);
     const form = {
       windows: p.windows.map((w) => ({ ...w, games: w.n, rate: w.hits / w.n })),
       season: { games: p.seasonGames ?? 0, avg: p.seasonAvg ?? 0, rate: p.seasonRate ?? 0, sd: 0 },
@@ -810,12 +810,9 @@ export function refreshFlags(db: Db, date: string, bookOrder: string[], now = ne
     };
     const watch = watchReasons({
       form,
-      priceAgeMinutes: price ? minutesOld(price.retrievedAt, now) : null,
       sourceCount: p.researchedBy ? srcs.length : 1, // don't flag "no sources" when research never ran
       availability: p.availability?.status,
-      odds: price?.odds ?? null,
     });
-    if (!price) watch.push("No price found for this market yet. Add your Betway price.");
     // Plays you added by hand, or kept from an earlier scan, can break the rating rule: say so.
     if (p.kind === "prop") {
       const g = db.select().from(gamesT).where(eq(gamesT.id, p.gameId)).get();

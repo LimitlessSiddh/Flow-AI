@@ -24,7 +24,10 @@ import {
   DEFAULT_FILTERS,
   filterPlays,
   pickGame,
-  upgradeSavedFilters,
+  savedFiltersFor,
+  filtersToSave,
+  localDay,
+  shownByGame,
   type FilterState,
 } from "./lib/filters";
 import { buildIndex, EMPTY_SEARCH, runSearch, type SearchQuery } from "./lib/search";
@@ -46,15 +49,11 @@ function DesktopApp() {
   const { data: board, error: boardErr } = useBoard(date);
   const past = !!date && !!today && date !== today;
 
-  const [f, setF] = useState<FilterState>(() => ({
-    ...DEFAULT_FILTERS,
-    ...upgradeSavedFilters(load("flow-filters", {})),
-    game: "all",
-  }));
+  const [f, setF] = useState<FilterState>(() => savedFiltersFor(load("flow-filters", {}), localDay()));
   const setFilters = (p: Partial<FilterState>) =>
     setF((cur) => {
       const next = { ...cur, ...p };
-      save("flow-filters", { ...next, game: "all", sortV: 2 });
+      save("flow-filters", filtersToSave(next, localDay())); // shared by the desktop and the phone
       return next;
     });
 
@@ -337,6 +336,7 @@ function DesktopApp() {
               tz={tz}
               onGame={(g) => setFilters(pickGame(searching && g === f.game ? "all" : g))}
               matches={matches}
+              shown={searching || !board ? undefined : shownByGame(board, f, past)}
             />
           )}
           <main className={`wrap main ${sel ? "open" : ""}`}>

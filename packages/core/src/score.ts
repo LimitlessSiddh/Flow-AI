@@ -146,11 +146,8 @@ export function expectedValuePerUnit(model: number, odds: number): number {
 
 export interface WatchInput {
   form: FormSummary;
-  priceAgeMinutes?: number | null;
   sourceCount: number;
   availability?: "ok" | "questionable" | "out" | "unknown";
-  /** the price Flow shows, American */
-  odds?: number | null;
 }
 
 /**
@@ -159,23 +156,49 @@ export interface WatchInput {
  */
 export const HEAVY_FAVORITE_ODDS = -300;
 
-/** Reasons to label a play "Watch": it can still show, but the evidence is thin. */
+/**
+ * Reasons to label a play "Watch" from its evidence: it can still show, but the evidence is thin.
+ * Price warnings live in `priceWatchReasons`, worked out each time the board loads, because prices change.
+ * A missing price is not a Watch reason: the row already says "est. line".
+ */
 export function watchReasons(input: WatchInput): string[] {
   const r: string[] = [];
   if (input.form.season.games < MIN_GAMES_FOR_ESTIMATE)
     r.push(`Only ${input.form.season.games} games this season, too few to estimate a chance.`);
   else if (input.form.playedRecent < 7)
     r.push(`Played ${input.form.playedRecent} of the last 10 games, so recent form is patchy.`);
-  if (input.priceAgeMinutes != null && input.priceAgeMinutes > 180)
-    r.push(`The price is ${Math.round(input.priceAgeMinutes / 60)} hours old. Check it before betting.`);
   if (input.availability === "questionable") r.push("Listed as questionable. Check the final injury report.");
   if (input.sourceCount === 0) r.push("No news source confirmed the context yet.");
+  return r;
+}
+
+/** A price older than this, before the game starts, gets a Watch note. */
+export const STALE_PRICE_MINUTES = 180;
+
+/** Watch reasons from the price Flow shows right now. `started`: the game has begun, so age no longer matters. */
+export function priceWatchReasons(input: {
+  odds: number | null;
+  priceAgeMinutes: number | null;
+  started: boolean;
+}): string[] {
+  const r: string[] = [];
+  if (!input.started && input.priceAgeMinutes != null && input.priceAgeMinutes > STALE_PRICE_MINUTES)
+    r.push(`The price is ${Math.round(input.priceAgeMinutes / 60)} hours old. Check it before betting.`);
   if (input.odds != null && input.odds <= HEAVY_FAVORITE_ODDS)
     r.push(
       `Priced ${input.odds}, so it needs to hit ${Math.round(impliedFromAmerican(input.odds) * 100)}% just to break even.`,
     );
   return r;
 }
+
+/**
+ * Price warnings that older scans saved with the play. They are worked out live now, so the board drops the
+ * saved copies instead of showing a stale one.
+ */
+export const isSavedPriceReason = (r: string) =>
+  r.startsWith("No price found") ||
+  /^The price is \d+ hours old/.test(r) ||
+  /^Priced -\d+, so it needs/.test(r);
 
 export function evidenceQuality(form: FormSummary, sourceCount: number, corroborated: number): Quality {
   let q = 1;

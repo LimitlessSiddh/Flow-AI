@@ -19,6 +19,7 @@ import { TeamLogo, TeamPair } from "../TeamLogo";
 import { LastTenChart } from "./LastTenChart";
 import { PriceBox } from "./PriceBox";
 import { RatingTag } from "./RatingTag";
+import { RankNote } from "./RankNote";
 import { ScoreCard } from "./ScoreCard";
 
 const POS: Record<string, string> = {
@@ -171,6 +172,7 @@ export function DetailNotes({
           </span>
         </div>
       )}
+      <RankNote p={p} />
       {past && p.result && (
         <div className={`resbox ${p.result.push ? "" : p.result.won ? "won" : "lost"}`}>
           <b>{p.result.push ? "Void" : p.result.won ? "Won" : "Lost"}</b>

@@ -1,4 +1,5 @@
 import type { FilterState } from "../lib/filters";
+import { Hint } from "./Hint";
 
 export function Filters({
   f,
@@ -12,36 +13,46 @@ export function Filters({
 }) {
   return (
     <div className="filters">
-      <div
-        className="tabs"
-        role="group"
-        aria-label="League"
-        title={searching ? "Search looks at every sport. Clear it to pick one." : undefined}
-      >
-        {["All", "NBA", "NFL", "NHL"].map((l) => (
-          <button
-            key={l}
-            aria-pressed={searching ? l === "All" : f.league === l}
+      <Hint on={searching} text="Search looks at every sport. Clear it to pick one.">
+        <div className="tabs" role="group" aria-label="League">
+          {["All", "NBA", "NFL", "NHL"].map((l) => (
+            <button
+              key={l}
+              aria-pressed={searching ? l === "All" : f.league === l}
+              disabled={searching}
+              onClick={() => set({ league: l, game: "all" })}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+      </Hint>
+      <Hint on={searching} text="Search has its own bet tabs. Clear it to use Market.">
+        <label className="sel">
+          Market
+          <select
+            value={searching ? "all" : f.market}
             disabled={searching}
-            onClick={() => set({ league: l, game: "all" })}
+            onChange={(e) => set({ market: e.target.value })}
           >
-            {l}
-          </button>
-        ))}
-      </div>
-      <label className="sel">
-        Market
-        <select value={f.market} onChange={(e) => set({ market: e.target.value })}>
-          <option value="all">All</option>
-          <option value="prop">Player props</option>
-          <option value="moneyline">Moneyline</option>
-          <option value="spread">Spread</option>
-          <option value="total">Game total</option>
-        </select>
-      </label>
+            <option value="all">All</option>
+            <option value="prop">Player props</option>
+            <option value="moneyline">Moneyline</option>
+            <option value="spread">Spread</option>
+            <option value="total">Game total</option>
+          </select>
+        </label>
+      </Hint>
       <label className="sel">
         Lines
-        <select value={f.lines} onChange={(e) => set({ lines: e.target.value as FilterState["lines"] })}>
+        <select
+          value={f.lines}
+          onChange={(e) => {
+            const lines = e.target.value as FilterState["lines"];
+            // an estimated line has no price, so Good price would empty the list
+            set(lines === "estimated" ? { lines, goodPrice: false } : { lines });
+          }}
+        >
           <option value="all">All</option>
           <option value="book">Real prices</option>
           <option value="estimated">Estimated</option>
@@ -64,17 +75,30 @@ export function Filters({
           <option value="time">Start time</option>
         </select>
       </label>
-      <label className="check">
-        <input type="checkbox" checked={f.watch} onChange={(e) => set({ watch: e.target.checked })} /> Watch
-      </label>
+      <Hint text="Watch plays carry a warning: thin sample, injury news, an old price or a big favorite.">
+        <label className="check">
+          <input type="checkbox" checked={!f.watch} onChange={(e) => set({ watch: !e.target.checked })} />{" "}
+          Hide Watch
+        </label>
+      </Hint>
       <label className="check">
         <input type="checkbox" checked={f.savedOnly} onChange={(e) => set({ savedOnly: e.target.checked })} />{" "}
         Starred only
       </label>
-      <label className="check">
-        <input type="checkbox" checked={f.goodPrice} onChange={(e) => set({ goodPrice: e.target.checked })} />{" "}
-        Good price
-      </label>
+      <Hint
+        on={f.lines === "estimated"}
+        text="Estimated lines have no price yet, so none can be a good price."
+      >
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={f.goodPrice}
+            disabled={f.lines === "estimated"}
+            onChange={(e) => set({ goodPrice: e.target.checked })}
+          />{" "}
+          Good price
+        </label>
+      </Hint>
     </div>
   );
 }

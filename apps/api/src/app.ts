@@ -51,11 +51,13 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
   app.register(cors, { origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/] });
 
   const bookOrder = [MANUAL_BOOK, ...cfg.bookmakers];
-  const o = { bookOrder, preferredBook: cfg.preferredBook, ratingRule: cfg.ratingRule };
+  const base = { bookOrder, preferredBook: cfg.preferredBook, ratingRule: cfg.ratingRule };
+  /** board options at this moment: price notes like "the price is 4 hours old" are judged now */
+  const opts = () => ({ ...base, now: deps.now() });
   const today = () => localDate(deps.now(), cfg.timezone);
   let running: Promise<unknown> | null = null;
   /** Keep Flow's history in step with what the board shows (only games that haven't started change). */
-  const snapshot = (date: string) => snapshotDate(db, date, o, deps.now());
+  const snapshot = (date: string) => snapshotDate(db, date, base, deps.now());
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof z.ZodError)
@@ -108,7 +110,7 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
 
   app.get("/api/board", async (req) => {
     const { date = today() } = DateQ.parse(req.query);
-    return getBoard(db, date, o);
+    return getBoard(db, date, opts());
   });
 
   app.get("/api/dates", async (req) => {
@@ -120,7 +122,7 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
   });
 
   app.get<{ Params: { id: string } }>("/api/plays/:id", async (req, reply) => {
-    const p = getPlay(db, req.params.id, o);
+    const p = getPlay(db, req.params.id, opts());
     return p ?? reply.status(404).send({ error: "Play not found" });
   });
 
@@ -160,10 +162,10 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
     }
     if (!setManualPrice(db, req.params.id, odds, body.line ?? null))
       return reply.status(404).send({ error: "Play not found" });
-    const p = getPlay(db, req.params.id, o)!;
-    refreshFlags(db, p.date, bookOrder, deps.now());
+    const p = getPlay(db, req.params.id, opts())!;
+    refreshFlags(db, p.date); // a new line can change the streak, and with it the rating rule note
     snapshot(p.date);
-    return getPlay(db, req.params.id, o);
+    return getPlay(db, req.params.id, opts());
   });
 
   app.delete<{ Params: { id: string } }>("/api/plays/:id/price", async (req, reply) => {
@@ -179,12 +181,12 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
         .send({ error: "Couldn't load game logs to restore Flow's line. Try again in a minute." });
     }
     clearManualPrice(db, req.params.id);
-    const p = getPlay(db, req.params.id, o);
+    const p = getPlay(db, req.params.id, opts());
     if (p) {
-      refreshFlags(db, p.date, bookOrder, deps.now());
+      refreshFlags(db, p.date);
       snapshot(p.date);
     }
-    return getPlay(db, req.params.id, o);
+    return getPlay(db, req.params.id, opts());
   });
 
   app.post("/api/plays", async (req, reply) => {
@@ -208,7 +210,7 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
       stat: body.stat as never,
     });
     snapshot(body.date ?? today());
-    return reply.status(201).send(getPlay(db, id, o));
+    return reply.status(201).send(getPlay(db, id, opts()));
   });
 
   app.post("/api/scan", async (req, reply) => {
@@ -283,15 +285,15 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
   app.post("/api/picks", async (req, reply) => {
     const fromPlay = z.object({ playId: z.string().min(1) }).safeParse(req.body);
     if (fromPlay.success)
-      return reply.status(201).send(pickFromPlay(db, fromPlay.data.playId, o, deps.now()));
-    const pick = await logPick(db, deps.sources, PickInputSchema.parse(req.body), o, deps.now());
+      return reply.status(201).send(pickFromPlay(db, fromPlay.data.playId, opts(), deps.now()));
+    const pick = await logPick(db, deps.sources, PickInputSchema.parse(req.body), opts(), deps.now());
     return reply.status(201).send(pick);
   });
 
   // Starred: save the day's final list to My Record in one go.
   app.post("/api/starred/log", async (req) => {
     const { date = today() } = DateQ.parse(req.body ?? {});
-    return logFinalList(db, date, o, deps.now());
+    return logFinalList(db, date, opts(), deps.now());
   });
 
   // Starred: scratch everything left in review ("rest"), or take every play off the page ("all").

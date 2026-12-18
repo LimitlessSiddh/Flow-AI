@@ -25,14 +25,41 @@ export const DEFAULT_FILTERS: FilterState = {
   sort: "rank",
 };
 
+type SavedFilters = Partial<FilterState> & { sortV?: number; day?: string };
+
 /**
- * Saved filters from before "Best first" existed kept Flow Signal as the default sort. Move them over once,
- * so the board opens best first; a sort picked after that is kept.
+ * Filters as saved last time, ready for `today`:
+ *  - Saved filters from before "Best first" existed kept Flow Signal as the default sort. Move them over once,
+ *    so the board opens best first; a sort picked after that is kept.
+ *  - Starred only and Good price are about one day's plays, so a new day starts with them off.
+ *    Sort, sport and the rest are how you like to read the board, so they stay.
  */
-export function upgradeSavedFilters(saved: Partial<FilterState> & { sortV?: number }): Partial<FilterState> {
-  if (saved.sortV === 2) return saved;
-  return { ...saved, sort: saved.sort === "signal" || !saved.sort ? "rank" : saved.sort };
+export function upgradeSavedFilters(saved: SavedFilters, today: string): Partial<FilterState> {
+  const { sortV, day, ...f } = saved;
+  if (sortV !== 2) f.sort = f.sort === "signal" || !f.sort ? "rank" : f.sort;
+  if (day !== today) {
+    f.savedOnly = false;
+    f.goodPrice = false;
+  }
+  return f;
 }
+
+/** Saved filters, shared by the desktop board and the phone. */
+export function savedFiltersFor(saved: SavedFilters, today: string): FilterState {
+  return { ...DEFAULT_FILTERS, ...upgradeSavedFilters(saved, today), game: "all" };
+}
+
+/** What to save: everything but the picked game, stamped with the day it was set. */
+export const filtersToSave = (f: FilterState, today: string): SavedFilters => ({
+  ...f,
+  game: "all",
+  sortV: 2,
+  day: today,
+});
+
+/** The person's own calendar day (YYYY-MM-DD), which is when a new board starts for them. */
+export const localDay = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 const MARKET_LABEL: Record<string, string> = {
   prop: "Player props",
@@ -63,7 +90,10 @@ export const railGames = (board: Board, league: string, matches?: Map<string, nu
 /** Picking a game keeps the sport the person chose. */
 export const pickGame = (id: string): Partial<FilterState> => ({ game: id });
 
-/** `only`: the ids a search matched. A search looks across every sport, so the sport tab is skipped. */
+/**
+ * `only`: the ids a search matched. A search looks across every sport and has its own bet-type tabs, so the
+ * sport tab and Market are skipped while it's on.
+ */
 export function filterPlays(board: Board, f: FilterState, past: boolean, only?: Set<string>): PlaySummary[] {
   const start = new Map(board.games.map((g) => [g.id, g.startTime]));
   const league = new Map(board.games.map((g) => [g.id, g.league]));
@@ -71,22 +101,41 @@ export function filterPlays(board: Board, f: FilterState, past: boolean, only?: 
   if (only) r = r.filter((p) => only.has(p.id));
   else if (f.league !== "All") r = r.filter((p) => (league.get(p.gameId) ?? p.league) === f.league);
   if (f.game !== "all") r = r.filter((p) => p.gameId === f.game);
-  if (f.market !== "all") r = r.filter((p) => p.kind === f.market);
+  if (!only && f.market !== "all") r = r.filter((p) => p.kind === f.market);
   if (f.lines !== "all") r = r.filter((p) => p.lineSource === f.lines);
   r = r.filter((p) => (p.signal ?? 0) >= f.minSig);
   if (!f.watch) r = r.filter((p) => !p.watch.length);
   if (f.savedOnly) r = r.filter((p) => p.saved);
   if (f.goodPrice) r = r.filter((p) => p.valueLabel === "Good price");
+  return r.sort(playOrder(f.sort, start));
+}
+
+/**
+ * The order for each Sort choice. The choice decides first and nothing overrides it: a Watch play keeps its
+ * place, since Watch is a label, not a rank. Ties go to Best first, then the earlier game, then the id so
+ * the list never shuffles on a refresh.
+ */
+export function playOrder(sort: FilterState["sort"], start: Map<string, string>) {
   const sig = (p: PlaySummary) => p.signal ?? -1;
-  // id breaks ties so the list keeps the same order on every refresh
-  r.sort((a, b) => a.id.localeCompare(b.id));
-  if (f.sort === "rank") r.sort((a, b) => b.rank - a.rank);
-  if (f.sort === "signal") r.sort((a, b) => sig(b) - sig(a));
-  if (f.sort === "value") r.sort((a, b) => (b.value ?? -99) - (a.value ?? -99));
-  if (f.sort === "time")
-    r.sort((a, b) => (start.get(a.gameId) ?? "").localeCompare(start.get(b.gameId) ?? "") || sig(b) - sig(a));
-  // plays with solid evidence rank above Watch plays within the chosen sort
-  return r.sort((a, b) => Number(a.watch.length > 0) - Number(b.watch.length > 0));
+  const val = (p: PlaySummary) => p.value ?? -Infinity; // unpriced plays have no value: last
+  const time = (p: PlaySummary) => start.get(p.gameId) ?? "";
+  const by: Record<FilterState["sort"], (a: PlaySummary, b: PlaySummary) => number> = {
+    rank: () => 0,
+    signal: (a, b) => sig(b) - sig(a),
+    value: (a, b) => val(b) - val(a), // NaN when both are unpriced, which counts as a tie
+    time: (a, b) => time(a).localeCompare(time(b)),
+  };
+  return (a: PlaySummary, b: PlaySummary) =>
+    by[sort](a, b) || b.rank - a.rank || time(a).localeCompare(time(b)) || a.id.localeCompare(b.id);
+}
+
+/** Plays per game after the narrowing filters, for the game cards. Undefined when no filter narrows the list. */
+export function shownByGame(board: Board, f: FilterState, past: boolean): Map<string, number> | undefined {
+  if (!activeFilters(f).length) return undefined;
+  const m = new Map<string, number>();
+  for (const p of filterPlays(board, { ...f, game: "all", league: "All" }, past))
+    m.set(p.gameId, (m.get(p.gameId) ?? 0) + 1);
+  return m;
 }
 
 /** Plain-language names of the filters that are narrowing the list (sport, game and sort don't hide plays by themselves). */
@@ -96,7 +145,7 @@ export function activeFilters(f: FilterState): string[] {
   if (f.lines !== "all") on.push(f.lines === "book" ? "Real prices" : "Estimated lines");
   if (f.minSig >= 80) on.push("Hot only");
   else if (f.minSig > 0) on.push("Warm and Hot");
-  if (!f.watch) on.push("Watch off");
+  if (!f.watch) on.push("Watch hidden");
   if (f.savedOnly) on.push("Starred only");
   if (f.goodPrice) on.push("Good price only");
   return on;

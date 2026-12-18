@@ -43,6 +43,30 @@ export function estimatedLinePoints(p: Pick<RankInput, "lineSource" | "kind" | "
   return p.side === "Under" ? 1 : -1;
 }
 
+/** One reason Best first moved a play: plain words and the points it gave (+) or took (-). */
+export interface RankReason {
+  points: number;
+  text: string;
+}
+
+/** Why Best first put a play where it is. Only the parts that moved it; empty when nothing did. */
+export function rankReasons(p: RankInput): RankReason[] {
+  const out: RankReason[] = [];
+  const sig = signalPoints(p.signal);
+  if (sig === 2) out.push({ points: 2, text: "Warm signal (65 to 79): Flow's best hit rate" });
+  if (sig === 1) out.push({ points: 1, text: "Hot signal (80 to 84)" });
+  if (p.signal != null && p.signal >= 85)
+    out.push({ points: 0, text: "Signal 85+ gets no boost: these hit less than Warm plays" });
+  const price = pricePoints(p.odds);
+  if (price === 2) out.push({ points: 2, text: "Priced -150 to -299: your sweet spot" });
+  if (price === 1) out.push({ points: 1, text: "Priced -101 to -149" });
+  if (price === -1) out.push({ points: -1, text: `Priced ${p.odds}: needs 75%+ to break even` });
+  const est = estimatedLinePoints(p);
+  if (est === 1) out.push({ points: 1, text: "Under on an estimated line: these have hit 61%" });
+  if (est === -1) out.push({ points: -1, text: "Over on an estimated line: these have hit 48%" });
+  return out;
+}
+
 /** Higher ranks first. Points times 100, then the Signal breaks ties. */
 export function boardRank(p: RankInput): number {
   const points = signalPoints(p.signal) + pricePoints(p.odds) + estimatedLinePoints(p);
