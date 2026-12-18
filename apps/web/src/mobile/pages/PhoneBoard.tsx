@@ -13,6 +13,7 @@ import {
   savedFiltersFor,
   filtersToSave,
   localDay,
+  shownByGame,
   type FilterState,
 } from "../../lib/filters";
 import { fmtDay } from "../../lib/format";
@@ -181,6 +182,7 @@ export function PhoneBoard(p: PageProps) {
               setFilters(pickGame(searching && g === f.game ? "all" : g));
             }}
             matches={matches}
+            shown={searching || !board ? undefined : shownByGame(board, f, past)}
           />
         </div>
       )}

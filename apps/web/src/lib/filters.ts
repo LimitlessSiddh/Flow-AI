@@ -90,7 +90,10 @@ export const railGames = (board: Board, league: string, matches?: Map<string, nu
 /** Picking a game keeps the sport the person chose. */
 export const pickGame = (id: string): Partial<FilterState> => ({ game: id });
 
-/** `only`: the ids a search matched. A search looks across every sport, so the sport tab is skipped. */
+/**
+ * `only`: the ids a search matched. A search looks across every sport and has its own bet-type tabs, so the
+ * sport tab and Market are skipped while it's on.
+ */
 export function filterPlays(board: Board, f: FilterState, past: boolean, only?: Set<string>): PlaySummary[] {
   const start = new Map(board.games.map((g) => [g.id, g.startTime]));
   const league = new Map(board.games.map((g) => [g.id, g.league]));
@@ -98,7 +101,7 @@ export function filterPlays(board: Board, f: FilterState, past: boolean, only?: 
   if (only) r = r.filter((p) => only.has(p.id));
   else if (f.league !== "All") r = r.filter((p) => (league.get(p.gameId) ?? p.league) === f.league);
   if (f.game !== "all") r = r.filter((p) => p.gameId === f.game);
-  if (f.market !== "all") r = r.filter((p) => p.kind === f.market);
+  if (!only && f.market !== "all") r = r.filter((p) => p.kind === f.market);
   if (f.lines !== "all") r = r.filter((p) => p.lineSource === f.lines);
   r = r.filter((p) => (p.signal ?? 0) >= f.minSig);
   if (!f.watch) r = r.filter((p) => !p.watch.length);
@@ -126,6 +129,15 @@ export function playOrder(sort: FilterState["sort"], start: Map<string, string>)
     by[sort](a, b) || b.rank - a.rank || time(a).localeCompare(time(b)) || a.id.localeCompare(b.id);
 }
 
+/** Plays per game after the narrowing filters, for the game cards. Undefined when no filter narrows the list. */
+export function shownByGame(board: Board, f: FilterState, past: boolean): Map<string, number> | undefined {
+  if (!activeFilters(f).length) return undefined;
+  const m = new Map<string, number>();
+  for (const p of filterPlays(board, { ...f, game: "all", league: "All" }, past))
+    m.set(p.gameId, (m.get(p.gameId) ?? 0) + 1);
+  return m;
+}
+
 /** Plain-language names of the filters that are narrowing the list (sport, game and sort don't hide plays by themselves). */
 export function activeFilters(f: FilterState): string[] {
   const on: string[] = [];
@@ -133,7 +145,7 @@ export function activeFilters(f: FilterState): string[] {
   if (f.lines !== "all") on.push(f.lines === "book" ? "Real prices" : "Estimated lines");
   if (f.minSig >= 80) on.push("Hot only");
   else if (f.minSig > 0) on.push("Warm and Hot");
-  if (!f.watch) on.push("Watch off");
+  if (!f.watch) on.push("Watch hidden");
   if (f.savedOnly) on.push("Starred only");
   if (f.goodPrice) on.push("Good price only");
   return on;

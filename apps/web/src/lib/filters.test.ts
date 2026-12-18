@@ -11,6 +11,7 @@ import {
   savedFiltersFor,
   filtersToSave,
   localDay,
+  shownByGame,
   type FilterState,
 } from "./filters";
 
@@ -156,6 +157,25 @@ describe("every sort follows what you pick", () => {
   });
 });
 
+describe("game card counts", () => {
+  it("count what the filters leave, per game, only when a filter narrows", () => {
+    expect(shownByGame(board, f(), false)).toBeUndefined();
+    const m = shownByGame(board, f({ minSig: 80 }), false)!;
+    expect([m.get("nba1"), m.get("nhl1"), m.get("nba2")]).toEqual([1, 1, undefined]);
+  });
+});
+
+describe("searching", () => {
+  it("skips the sport tab and Market, since search has its own bet tabs", () => {
+    const only = new Set(["a", "c", "d"]);
+    expect(ids(filterPlays(board, f({ league: "NFL", market: "spread" }), false, only)).sort()).toEqual([
+      "a",
+      "c",
+      "d",
+    ]);
+  });
+});
+
 describe("activeFilters", () => {
   it("is empty with the defaults", () => {
     expect(activeFilters(DEFAULT_FILTERS)).toEqual([]);
@@ -164,7 +184,7 @@ describe("activeFilters", () => {
   it("names every filter that hides plays", () => {
     expect(
       activeFilters(f({ market: "prop", lines: "book", minSig: 65, watch: false, savedOnly: true })),
-    ).toEqual(["Player props", "Real prices", "Warm and Hot", "Watch off", "Starred only"]);
+    ).toEqual(["Player props", "Real prices", "Warm and Hot", "Watch hidden", "Starred only"]);
     expect(activeFilters(f({ minSig: 80 }))).toEqual(["Hot only"]);
     expect(activeFilters(f({ goodPrice: true }))).toEqual(["Good price only"]);
   });

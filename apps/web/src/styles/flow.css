@@ -1658,3 +1658,54 @@ footer {
     animation: none !important;
   }
 }
+
+/* Hover card for a control: same card as the calendar's day peek, opening below */
+.hint {
+  position: relative;
+  display: inline-flex;
+}
+.hint-card {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 8px);
+  left: 50%;
+  width: max-content;
+  max-width: 240px;
+  transform: translateX(-50%);
+  padding: 9px 12px 10px;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 400;
+  color: var(--fg-2);
+  text-align: left;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 120ms var(--ease),
+    visibility 0s 120ms;
+}
+.hint:hover > .hint-card,
+.hint:focus-within > .hint-card {
+  visibility: visible;
+  opacity: 1;
+  transition-delay: 250ms;
+}
+.sel:has(select:disabled),
+.check:has(input:disabled) {
+  opacity: 0.45;
+  cursor: default;
+}
+.tabs button:disabled {
+  cursor: default;
+}
+.note.rank .ico {
+  color: var(--muted);
+}
+.note.rank b {
+  color: var(--fg);
+}

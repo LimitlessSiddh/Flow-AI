@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardRank, estimatedLineChance, historyChance, pickLeaks } from "./rank.js";
+import { boardRank, estimatedLineChance, historyChance, pickLeaks, rankReasons } from "./rank.js";
 import { parlayResult } from "./record.js";
 import { priceWatchReasons } from "./score.js";
 
@@ -79,5 +79,26 @@ describe("parlayResult", () => {
       ]).outcome,
     ).toBeNull();
     expect(parlayResult([{ outcome: "void", odds: -110 }]).outcome).toBe("void");
+  });
+});
+
+describe("rankReasons", () => {
+  const input = { signal: 72, odds: -180, lineSource: "book" as const, kind: "prop", side: "Over" };
+  it("adds up to the points Best first used", () => {
+    for (const p of [
+      input,
+      { ...input, signal: 90, odds: -400 },
+      { ...input, signal: 82, odds: null, lineSource: "estimated" as const },
+      { ...input, signal: 60, odds: -120, lineSource: "estimated" as const, side: "Under" },
+    ]) {
+      const points = rankReasons(p).reduce((a, r) => a + r.points, 0);
+      expect(points * 100 + (p.signal ?? 0)).toBe(boardRank(p));
+    }
+  });
+  it("says why a hot big favorite sits low", () => {
+    expect(rankReasons({ ...input, signal: 89, odds: -600 }).map((r) => r.text)).toEqual([
+      "Signal 85+ gets no boost: these hit less than Warm plays",
+      "Priced -600: needs 75%+ to break even",
+    ]);
   });
 });

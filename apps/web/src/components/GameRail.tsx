@@ -12,10 +12,13 @@ export function GameRail({
   tz,
   onGame,
   matches,
+  shown,
 }: {
   board: Board;
   /** while searching: matching plays per game id */
   matches?: Map<string, number>;
+  /** while filters narrow the list: plays left per game id */
+  shown?: Map<string, number>;
   league: string;
   game: string;
   past: boolean;
@@ -116,6 +119,10 @@ export function GameRail({
                       {won}–{settled.length - won}
                     </span>{" "}
                     on {ps.length} {ps.length > 1 ? "plays" : "play"}
+                  </>
+                ) : shown ? (
+                  <>
+                    <b>{shown.get(g.id) ?? 0}</b> of {ps.length} {ps.length > 1 ? "plays" : "play"}
                   </>
                 ) : (
                   <>

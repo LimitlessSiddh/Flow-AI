@@ -27,6 +27,7 @@ import {
   savedFiltersFor,
   filtersToSave,
   localDay,
+  shownByGame,
   type FilterState,
 } from "./lib/filters";
 import { buildIndex, EMPTY_SEARCH, runSearch, type SearchQuery } from "./lib/search";
@@ -335,6 +336,7 @@ function DesktopApp() {
               tz={tz}
               onGame={(g) => setFilters(pickGame(searching && g === f.game ? "all" : g))}
               matches={matches}
+              shown={searching || !board ? undefined : shownByGame(board, f, past)}
             />
           )}
           <main className={`wrap main ${sel ? "open" : ""}`}>
