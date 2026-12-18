@@ -1,0 +1,13 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_FILTERS } from "../../../lib/filters";
+import { filterCount } from "./FilterSheet";
+
+describe("filter count on the phone's Filters button", () => {
+  it("is zero on a fresh board, whatever the sport or game", () => {
+    expect(filterCount({ ...DEFAULT_FILTERS, league: "NBA", game: "g1" })).toBe(0);
+  });
+  it("counts each choice that differs, sort included", () => {
+    expect(filterCount({ ...DEFAULT_FILTERS, minSig: 80, goodPrice: true, sort: "value" })).toBe(3);
+    expect(filterCount({ ...DEFAULT_FILTERS, watch: false })).toBe(1);
+  });
+});

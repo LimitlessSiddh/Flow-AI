@@ -1,0 +1,95 @@
+/* One play's evidence on iPhone: the desktop detail content in a pushed screen. */
+.m-play.d-in {
+  padding: 8px 0 8px;
+  gap: 26px;
+}
+.m-play-head {
+  display: grid;
+  gap: 10px;
+}
+.m-play-id {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.m-play-name {
+  min-width: 0;
+}
+.m-play-name h1 {
+  margin: 0;
+  font-size: 26px;
+  line-height: 30px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.m-play-name small {
+  display: block;
+  margin-top: 3px;
+  font-size: 14px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.m-play-market {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.m-play-market .d-market {
+  font-size: 19px;
+  line-height: 24px;
+  font-weight: 600;
+}
+.m-play-market .rtag {
+  margin-left: 0;
+  vertical-align: 0;
+}
+.m-play .d-line {
+  font-size: 14px;
+  line-height: 19px;
+}
+.m-play .note {
+  font-size: 15px;
+  line-height: 20px;
+}
+.m-play h3 {
+  font-size: 17px;
+}
+.m-play .read,
+.m-play .counter p {
+  font-size: 16px;
+  line-height: 23px;
+}
+.m-play table {
+  font-size: 14px;
+}
+.m-play .tbl-wrap {
+  overflow-x: auto;
+}
+.m-play .sources li {
+  font-size: 14px;
+}
+.m-play .sources a {
+  overflow-wrap: anywhere;
+}
+/* typing a price: big enough that iOS doesn't zoom */
+.m-play input,
+.m-play select {
+  font-size: 16px !important;
+  min-height: 44px;
+}
+.m-play button {
+  min-height: 40px;
+}
+.m-play-actions {
+  display: flex;
+  gap: 10px;
+}
+.m-play-actions .m-big {
+  flex: 1;
+}
+.m-play-actions .m-dismiss {
+  flex: none;
+  width: 50px;
+}

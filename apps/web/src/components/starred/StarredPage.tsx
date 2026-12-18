@@ -34,21 +34,22 @@ type Toast = (text: string, undo?: () => void) => void;
 type SortKey = "who" | "odds" | "chance" | "value" | "signal" | "tape";
 
 /** Bigger is better in every numeric column, so "best" is always the max. Odds compare by payout. */
-const payout = (p: PlaySummary) =>
+export const payout = (p: PlaySummary) =>
   p.price ? (p.price.odds > 0 ? p.price.odds : -10000 / p.price.odds) : null;
-const hits10 = (p: PlaySummary) => p.log.filter((g) => g.value != null && hit(p, g.value)).length;
-const SORT: Record<Exclude<SortKey, "who">, (p: PlaySummary) => number | null> = {
+export const hits10 = (p: PlaySummary) => p.log.filter((g) => g.value != null && hit(p, g.value)).length;
+export const SORT: Record<Exclude<SortKey, "who">, (p: PlaySummary) => number | null> = {
   odds: payout,
   chance: (p) => p.estimate,
   value: (p) => p.value,
   signal: (p) => p.signal,
   tape: hits10,
 };
-const BEST: (keyof typeof SORT)[] = ["odds", "chance", "value", "signal"];
+export const BEST: (keyof typeof SORT)[] = ["odds", "chance", "value", "signal"];
 
-const byStaged = (a: PlaySummary, b: PlaySummary) => (a.star?.at ?? "").localeCompare(b.star?.at ?? "");
+export const byStaged = (a: PlaySummary, b: PlaySummary) =>
+  (a.star?.at ?? "").localeCompare(b.star?.at ?? "");
 
-function PlayLogo({ p, game, size }: { p: PlaySummary; game: BoardGame | undefined; size: number }) {
+export function PlayLogo({ p, game, size }: { p: PlaySummary; game: BoardGame | undefined; size: number }) {
   const team = game && p.team ? (p.team === game.home.code ? game.home : game.away) : undefined;
   if (team) return <TeamLogo team={team} size={size} />;
   return (
@@ -58,14 +59,14 @@ function PlayLogo({ p, game, size }: { p: PlaySummary; game: BoardGame | undefin
   );
 }
 
-function gameLine(p: PlaySummary, g: BoardGame | undefined, tz: string) {
+export function gameLine(p: PlaySummary, g: BoardGame | undefined, tz: string) {
   if (!g) return p.league;
   const t = fmtTime(g.startTime, tz);
   if (!p.team) return t;
   return `${p.team === g.home.code ? `vs ${g.away.code}` : `at ${g.home.code}`} · ${t}`;
 }
 
-const who = (p: PlaySummary, g: BoardGame | undefined) =>
+export const who = (p: PlaySummary, g: BoardGame | undefined) =>
   p.kind === "total" && g ? `${g.away.code} @ ${g.home.code}` : p.subject;
 
 /** Hit or miss once Flow has graded the play from the box score. Nothing before that. */
@@ -74,6 +75,122 @@ export function Outcome({ p }: { p: PlaySummary }) {
   if (!r || (r.won == null && !r.push)) return null;
   const [cls, text] = r.push ? ["push", "Push"] : r.won ? ["hit", "Hit"] : ["miss", "Miss"];
   return <span className={`outcome ${cls}`}>{text}</span>;
+}
+
+/** Starred plays for a day, split by stage, and every move between stages with one Undo each. Shared with the phone. */
+export function useStarred({
+  board,
+  date,
+  toast,
+  onMove,
+}: {
+  board: Board;
+  date: string;
+  toast: Toast;
+  /** after a move: the ids that left review, or "all" after a bulk change (clears ticks and confirmations) */
+  onMove?: (ids: string[] | "all") => void;
+}) {
+  const games = useMemo(() => new Map(board.games.map((g) => [g.id, g])), [board.games]);
+  const onPage = board.plays.filter((p) => p.star);
+  const starred = onPage.filter((p) => p.saved);
+  const review = onPage.filter((p) => p.star!.stage === "review");
+  const list = onPage.filter((p) => p.star!.stage === "list").sort(byStaged);
+  const cut = onPage.filter((p) => p.star!.stage === "cut").sort((a, b) => byStaged(b, a));
+
+  const state = usePlayState();
+  const logM = useLogFinalList();
+  const clearM = useClearStarred();
+  const restoreM = useRestoreStarred();
+  const moveM = useMoveStarred();
+  /** "Clear all" asks once: the first press arms it for a few seconds. */
+  const [arming, setArming] = useState(false);
+  useEffect(() => {
+    if (!arming) return;
+    const t = window.setTimeout(() => setArming(false), 4000);
+    return () => clearTimeout(t);
+  }, [arming]);
+
+  const move = (p: PlaySummary, stage: "review" | "list" | "cut", text: string) => {
+    const prev = p.star!;
+    state.mutate({ id: p.id, patch: { stage } });
+    onMove?.([p.id]);
+    // taking a saved play off the final list doesn't remove the pick; say so
+    const still =
+      prev.stage === "list" && stage !== "list" && p.pick ? " It's still saved in My record." : "";
+    toast(text + still, () =>
+      restoreM.mutate([{ id: p.id, stage: prev.stage, reason: prev.reason, at: prev.at }]),
+    );
+  };
+  const bulk = (scope: "rest" | "all") => {
+    setArming(false);
+    onMove?.("all");
+    clearM.mutate(
+      { date, scope },
+      {
+        onSuccess: ({ prev }) => {
+          if (!prev.length) return;
+          const n = `${prev.length} ${prev.length === 1 ? "play" : "plays"}`;
+          const saved =
+            scope === "all" && list.some((p) => p.pick) ? " Picks you saved stay in My record." : "";
+          toast(scope === "rest" ? `Scratched ${n}.` : `Cleared ${n} from Starred.${saved}`, () =>
+            restoreM.mutate(prev),
+          );
+        },
+        onError: (e) => toast((e as Error).message),
+      },
+    );
+  };
+  /** Keep or scratch several plays at once, in the order given, with one Undo. */
+  const moveIds = (ids: string[], stage: "list" | "cut") => {
+    const n = `${ids.length} ${ids.length === 1 ? "play" : "plays"}`;
+    onMove?.("all");
+    moveM.mutate(
+      { ids, stage },
+      {
+        onSuccess: ({ prev }) =>
+          toast(stage === "list" ? `Kept ${n}. They're on your final list.` : `Scratched ${n}.`, () =>
+            restoreM.mutate(prev),
+          ),
+        onError: (e) => toast((e as Error).message),
+      },
+    );
+  };
+  /** Save the final list to My record. */
+  const saveList = (onDone?: () => void) =>
+    logM.mutate(date, {
+      onSuccess: (r) => {
+        onMove?.("all");
+        onDone?.();
+        const n = (k: number) => `${k} ${k === 1 ? "pick" : "picks"}`;
+        toast(
+          r.logged
+            ? `Saved ${n(r.logged)} to My record.${r.already ? ` ${r.already} already there.` : ""}`
+            : `All ${n(r.already)} are already in My record.`,
+        );
+      },
+      onError: (e) => toast((e as Error).message),
+    });
+  const setReason = (p: PlaySummary, r: string) =>
+    state.mutate({ id: p.id, patch: { cutReason: p.star?.reason === r ? null : r } });
+  return {
+    games,
+    onPage,
+    starred,
+    review,
+    list,
+    cut,
+    state,
+    logM,
+    clearM,
+    moveM,
+    arming,
+    setArming,
+    move,
+    bulk,
+    moveIds,
+    saveList,
+    setReason,
+  };
 }
 
 export function StarredPage({
@@ -97,36 +214,45 @@ export function StarredPage({
   onBoard: () => void;
   onRecord: () => void;
 }) {
-  const games = useMemo(() => new Map(board.games.map((g) => [g.id, g])), [board.games]);
-  const onPage = board.plays.filter((p) => p.star);
-  const starred = onPage.filter((p) => p.saved);
-  const review = onPage.filter((p) => p.star!.stage === "review");
-  const list = onPage.filter((p) => p.star!.stage === "list").sort(byStaged);
-  const cut = onPage.filter((p) => p.star!.stage === "cut").sort((a, b) => byStaged(b, a));
-
-  const state = usePlayState();
-  const logM = useLogFinalList();
-  const clearM = useClearStarred();
-  const restoreM = useRestoreStarred();
-  const moveM = useMoveStarred();
-  /** "Clear all" asks once: the first press arms it for a few seconds. */
-  const [arming, setArming] = useState(false);
-  useEffect(() => {
-    if (!arming) return;
-    const t = window.setTimeout(() => setArming(false), 4000);
-    return () => clearTimeout(t);
-  }, [arming]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [h2h, setH2h] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const st = useStarred({
+    board,
+    date,
+    toast,
+    onMove: (ids) => {
+      setConfirming(false);
+      if (ids === "all") {
+        setPicked([]);
+        setH2h(false);
+      } else setPicked((x) => x.filter((id) => !ids.includes(id)));
+    },
+  });
+  const {
+    games,
+    onPage,
+    starred,
+    review,
+    list,
+    cut,
+    state,
+    logM,
+    clearM,
+    moveM,
+    arming,
+    setArming,
+    move,
+    bulk,
+  } = st;
   const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 }>(() => {
     const s = load("flow-starred-sort", { k: "signal" as SortKey, dir: -1 as const });
     // the Bet type column (sort key "kind") is gone; fall back to Signal
     return s.k === "who" || s.k in SORT ? s : { k: "signal", dir: -1 };
   });
-  const [picked, setPicked] = useState<string[]>([]);
   const [anchor, setAnchor] = useState<string | null>(null);
-  const [h2h, setH2h] = useState(false);
   const [cutsOpen, setCutsOpen] = useState(() => load("flow-starred-cuts", true));
   const [goal, setGoalState] = useState(savedGoal);
-  const [confirming, setConfirming] = useState(false);
 
   const setGoal = (g: number) => {
     const n = Math.max(1, Math.min(30, g));
@@ -138,39 +264,6 @@ export function StarredPage({
       sort.k === k ? { k, dir: (sort.dir * -1) as 1 | -1 } : { k, dir: (k === "who" ? 1 : -1) as 1 | -1 };
     setSort(next);
     save("flow-starred-sort", next);
-  };
-  const move = (p: PlaySummary, stage: "review" | "list" | "cut", text: string) => {
-    const prev = p.star!;
-    state.mutate({ id: p.id, patch: { stage } });
-    setPicked((x) => x.filter((id) => id !== p.id));
-    setConfirming(false);
-    // taking a saved play off the final list doesn't remove the pick; say so
-    const still =
-      prev.stage === "list" && stage !== "list" && p.pick ? " It's still saved in My record." : "";
-    toast(text + still, () =>
-      restoreM.mutate([{ id: p.id, stage: prev.stage, reason: prev.reason, at: prev.at }]),
-    );
-  };
-  const bulk = (scope: "rest" | "all") => {
-    setArming(false);
-    setPicked([]);
-    setH2h(false);
-    setConfirming(false);
-    clearM.mutate(
-      { date, scope },
-      {
-        onSuccess: ({ prev }) => {
-          if (!prev.length) return;
-          const n = `${prev.length} ${prev.length === 1 ? "play" : "plays"}`;
-          const saved =
-            scope === "all" && list.some((p) => p.pick) ? " Picks you saved stay in My record." : "";
-          toast(scope === "rest" ? `Scratched ${n}.` : `Cleared ${n} from Starred.${saved}`, () =>
-            restoreM.mutate(prev),
-          );
-        },
-        onError: (e) => toast((e as Error).message),
-      },
-    );
   };
   const keep = (p: PlaySummary) => move(p, "list", `${p.subject} is on your final list.`);
   const scratch = (p: PlaySummary) => move(p, "cut", `Scratched ${p.subject}.`);
@@ -210,23 +303,11 @@ export function StarredPage({
     setH2h(false);
   };
   /** Keep or scratch every ticked play, in on-screen order, with one Undo. */
-  const moveTicked = (stage: "list" | "cut") => {
-    const ids = ticked.map((p) => p.id);
-    const n = `${ids.length} ${ids.length === 1 ? "play" : "plays"}`;
-    setPicked([]);
-    setH2h(false);
-    setConfirming(false);
-    moveM.mutate(
-      { ids, stage },
-      {
-        onSuccess: ({ prev }) =>
-          toast(stage === "list" ? `Kept ${n}. They're on your final list.` : `Scratched ${n}.`, () =>
-            restoreM.mutate(prev),
-          ),
-        onError: (e) => toast((e as Error).message),
-      },
+  const moveTicked = (stage: "list" | "cut") =>
+    st.moveIds(
+      ticked.map((p) => p.id),
+      stage,
     );
-  };
 
   const head = (k: SortKey, label: string, left = false) => {
     const on = sort.k === k;
@@ -574,20 +655,7 @@ export function StarredPage({
           setConfirming={setConfirming}
           saving={logM.isPending}
           onUnkeep={(p) => move(p, "review", `${p.subject} moved back to review.`)}
-          onSave={() =>
-            logM.mutate(date, {
-              onSuccess: (r) => {
-                setConfirming(false);
-                const n = (k: number) => `${k} ${k === 1 ? "pick" : "picks"}`;
-                toast(
-                  r.logged
-                    ? `Saved ${n(r.logged)} to My record.${r.already ? ` ${r.already} already there.` : ""}`
-                    : `All ${n(r.already)} are already in My record.`,
-                );
-              },
-              onError: (e) => toast((e as Error).message),
-            })
-          }
+          onSave={st.saveList}
           onRecord={onRecord}
           toast={toast}
         />
@@ -597,7 +665,7 @@ export function StarredPage({
 }
 
 /** The Scratched header: a promise before games finish, a tally after. */
-function cutVerdict(cut: PlaySummary[]) {
+export function cutVerdict(cut: PlaySummary[]) {
   const graded = cut.filter((p) => p.result && !p.result.push && p.result.won != null);
   if (!graded.length) return "Flow grades these too, so you'll see if your cuts were right.";
   const missed = graded.filter((p) => !p.result!.won).length;
@@ -767,35 +835,8 @@ function SideBySide({
   );
 }
 
-function FinalList({
-  list,
-  games,
-  fmt,
-  goal,
-  setGoal,
-  date,
-  confirming,
-  setConfirming,
-  saving,
-  onUnkeep,
-  onSave,
-  onRecord,
-  toast,
-}: {
-  list: PlaySummary[];
-  games: Map<string, BoardGame>;
-  fmt: OddsFormat;
-  goal: number;
-  setGoal: (n: number) => void;
-  date: string;
-  confirming: boolean;
-  setConfirming: (b: boolean) => void;
-  saving: boolean;
-  onUnkeep: (p: PlaySummary) => void;
-  onSave: () => void;
-  onRecord: () => void;
-  toast: Toast;
-}) {
+/** Everything the final list shows besides the plays: progress to the goal, averages, the mix and the warnings. */
+export function finalListSummary(list: PlaySummary[], games: Map<string, BoardGame>, goal: number) {
   const n = list.length;
   const segs = Math.max(goal, n);
   const rated = list.filter((p) => p.estimate != null);
@@ -837,18 +878,61 @@ function FinalList({
           ? `Locked at ${goal}. Nice and tight.`
           : `${n - goal} over your goal. Scratch the weakest to trim it.`;
 
-  const copy = () => {
-    const txt = list
-      .map((p, i) => {
-        const g = games.get(p.gameId);
-        return `${i + 1}. ${who(p, g)} · ${marketShort(p)} · ${p.price ? fmtOdds(p.price.odds, fmt) : "no price"}`;
-      })
-      .join("\n");
-    navigator.clipboard.writeText(`Flow final list, ${fmtDay(date)}\n${txt}`).then(
+  return { n, segs, rated, expected, avgChance, avgSignal, likely, coin, long, logged, warns, note };
+}
+
+/** The final list as plain text for the clipboard. */
+export function finalListText(
+  list: PlaySummary[],
+  games: Map<string, BoardGame>,
+  fmt: OddsFormat,
+  date: string,
+) {
+  const txt = list
+    .map((p, i) => {
+      const g = games.get(p.gameId);
+      return `${i + 1}. ${who(p, g)} · ${marketShort(p)} · ${p.price ? fmtOdds(p.price.odds, fmt) : "no price"}`;
+    })
+    .join("\n");
+  return `Flow final list, ${fmtDay(date)}\n${txt}`;
+}
+
+function FinalList({
+  list,
+  games,
+  fmt,
+  goal,
+  setGoal,
+  date,
+  confirming,
+  setConfirming,
+  saving,
+  onUnkeep,
+  onSave,
+  onRecord,
+  toast,
+}: {
+  list: PlaySummary[];
+  games: Map<string, BoardGame>;
+  fmt: OddsFormat;
+  goal: number;
+  setGoal: (n: number) => void;
+  date: string;
+  confirming: boolean;
+  setConfirming: (b: boolean) => void;
+  saving: boolean;
+  onUnkeep: (p: PlaySummary) => void;
+  onSave: () => void;
+  onRecord: () => void;
+  toast: Toast;
+}) {
+  const { n, segs, rated, expected, avgChance, avgSignal, likely, coin, long, logged, warns, note } =
+    finalListSummary(list, games, goal);
+  const copy = () =>
+    navigator.clipboard.writeText(finalListText(list, games, fmt, date)).then(
       () => toast("Final list copied."),
       () => toast("Couldn't copy. Your browser blocked the clipboard."),
     );
-  };
 
   return (
     <aside className="dock" aria-label="Final list">

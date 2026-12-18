@@ -6,16 +6,7 @@ import { PageHead, type HeadTile } from "./PageHead";
 const list = (xs: string[]) =>
   xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 
-/** Board header. Counts follow the sport and game picked on the rail, not the narrowing filters, so a tile shows what a click on it will give. */
-export function BoardHead({
-  board,
-  f,
-  past,
-  tz,
-  scanning,
-  onFilters,
-  search,
-}: {
+type BoardHeadProps = {
   board: Board;
   /** while searching: the matching plays (before the narrowing filters) and who they are for */
   search?: { plays: PlaySummary[]; who: string };
@@ -24,7 +15,25 @@ export function BoardHead({
   tz: string;
   scanning: boolean;
   onFilters: (p: Partial<FilterState>) => void;
-}) {
+};
+
+/** Board header. Counts follow the sport and game picked on the rail, not the narrowing filters, so a tile shows what a click on it will give. */
+export function BoardHead(props: BoardHeadProps) {
+  const { sub, tiles } = boardHead(props);
+  return (
+    <div className="wrap">
+      <PageHead
+        title="Board"
+        label={props.past ? "How the day's plays did" : "Quick filters"}
+        sub={sub}
+        tiles={tiles}
+      />
+    </div>
+  );
+}
+
+/** The Board's summary line and its four count tiles (quick filters today, results on a past day). Shared with the phone. */
+export function boardHead({ board, f, past, tz, scanning, onFilters, search }: BoardHeadProps) {
   const games = board.games.filter((g) => f.league === "All" || g.league === f.league);
   const ids = new Set(games.map((g) => g.id));
   const c = boardCounts(
@@ -124,14 +133,5 @@ export function BoardHead({
         },
       ];
 
-  return (
-    <div className="wrap">
-      <PageHead
-        title="Board"
-        label={past ? "How the day's plays did" : "Quick filters"}
-        sub={sub}
-        tiles={tiles}
-      />
-    </div>
-  );
+  return { sub, tiles };
 }

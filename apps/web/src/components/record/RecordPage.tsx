@@ -21,12 +21,37 @@ import { fmtDay, fmtMoney, fmtOdds, pct0, signedPct } from "../../lib/format";
 import { PageHead } from "../PageHead";
 import { PickDialog } from "./PickDialog";
 
-type Range = "7" | "30" | "all";
-const RANGES: { key: Range; label: string }[] = [
+export type Range = "7" | "30" | "all";
+export const RANGES: { key: Range; label: string }[] = [
   { key: "7", label: "7 days" },
   { key: "30", label: "30 days" },
   { key: "all", label: "All time" },
 ];
+
+export interface RecordOptions {
+  view: RecordView;
+  range: Range;
+  league: string | null;
+}
+
+/** Whose record, how far back and which league: remembered on this device, shared by desktop and phone. */
+export function useRecordOptions(today: string) {
+  const [opts, setOpts] = useState(() =>
+    load<RecordOptions>("flow-record", { view: "picks", range: "all", league: null }),
+  );
+  const set = (p: Partial<RecordOptions>) =>
+    setOpts((cur) => {
+      const next = { ...cur, ...p };
+      save("flow-record", next);
+      return next;
+    });
+  const params: RecordParams = {
+    view: opts.view,
+    league: opts.league,
+    from: opts.range === "all" ? null : addDays(today, -(Number(opts.range) - 1)),
+  };
+  return { opts, set, params };
+}
 
 /** My Record: how your bets and Flow's plays actually did, and whether Flow's chances are honest. */
 export function RecordPage({
@@ -38,24 +63,7 @@ export function RecordPage({
   fmt: OddsFormat;
   toast: (msg: string) => void;
 }) {
-  const [opts, setOpts] = useState(() =>
-    load<{ view: RecordView; range: Range; league: string | null }>("flow-record", {
-      view: "picks",
-      range: "all",
-      league: null,
-    }),
-  );
-  const set = (p: Partial<typeof opts>) =>
-    setOpts((cur) => {
-      const next = { ...cur, ...p };
-      save("flow-record", next);
-      return next;
-    });
-  const params: RecordParams = {
-    view: opts.view,
-    league: opts.league,
-    from: opts.range === "all" ? null : addDays(meta.today, -(Number(opts.range) - 1)),
-  };
+  const { opts, set, params } = useRecordOptions(meta.today);
   const { data: r, error } = useRecord(params);
   const [dialog, setDialog] = useState<{ pick?: PickView } | null>(null);
   const mine = opts.view === "picks";
@@ -150,55 +158,14 @@ function Report({
   fmt: OddsFormat;
   onEdit: (p: PickView) => void;
 }) {
-  const s = r.stats;
-  const decided = s.won + s.lost;
   const unit = mine ? "bet" : "play";
   return (
     <>
       <SampleNote r={r} mine={mine} />
       <section className="rec-stats" aria-label="Summary">
-        <Stat
-          label="Record"
-          big={`${s.won}–${s.lost}${s.push ? `–${s.push}` : ""}`}
-          sub={
-            s.pending
-              ? `${s.pending} waiting on results`
-              : s.push
-                ? "wins, losses, pushes"
-                : "wins and losses"
-          }
-        />
-        <Stat
-          label="Win rate"
-          big={pct0(s.winRate)}
-          sub={
-            s.expectedWinRate != null
-              ? `Flow expected ${pct0(s.expectedWinRate)}`
-              : "Flow had no chance for these"
-          }
-        />
-        <Stat
-          label={`Profit at $${r.stake} a ${unit}`}
-          big={s.priced ? fmtMoney(r.profit) : "—"}
-          tone={!s.priced ? undefined : r.profit >= 0 ? "pos" : "neg"}
-          sub={
-            s.priced
-              ? `ROI ${signedPct(s.roi)} on ${s.priced} with a price`
-              : decided
-                ? "Add your prices to see profit"
-                : "No results yet"
-          }
-        />
-        <Stat
-          label="Beat the closing price"
-          big={s.clv.n ? `${s.clv.beat} of ${s.clv.n}` : "—"}
-          tone={s.clv.n ? (s.clv.beat * 2 >= s.clv.n ? "pos" : "neg") : undefined}
-          sub={
-            s.clv.n
-              ? `Average ${s.clv.avg! >= 0 ? "+" : "–"}${Math.abs(s.clv.avg!).toFixed(1)} pts of chance`
-              : "Saved when the app is open before games start"
-          }
-        />
+        {recordStats(r, mine).map((x) => (
+          <Stat key={x.label} {...x} />
+        ))}
       </section>
 
       <div className="rec-pair">
@@ -232,18 +199,22 @@ function Report({
   );
 }
 
-function SampleNote({ r, mine }: { r: RecordReport; mine: boolean }) {
+/** How much the sample can be trusted yet, in one plain line. */
+export function sampleText(r: RecordReport, mine: boolean): string {
   const n = r.stats.won + r.stats.lost;
-  const text =
-    r.stage === "none"
-      ? mine
-        ? 'Nothing graded yet. Press "I bet this" on any play, or Log a bet here. Flow grades results the morning after.'
-        : "Nothing graded yet. Every play Flow shows is saved, and graded once its game is final."
-      : r.stage === "early"
-        ? `${n} graded. Under 100, luck decides most of this. Closing price and the honesty check settle faster than wins and losses.`
-        : r.stage === "building"
-          ? `${n} graded. Patterns here are starting to mean something.`
-          : `${n} graded. A solid sample.`;
+  return r.stage === "none"
+    ? mine
+      ? 'Nothing graded yet. Press "I bet this" on any play, or Log a bet here. Flow grades results the morning after.'
+      : "Nothing graded yet. Every play Flow shows is saved, and graded once its game is final."
+    : r.stage === "early"
+      ? `${n} graded. Under 100, luck decides most of this. Closing price and the honesty check settle faster than wins and losses.`
+      : r.stage === "building"
+        ? `${n} graded. Patterns here are starting to mean something.`
+        : `${n} graded. A solid sample.`;
+}
+
+function SampleNote({ r, mine }: { r: RecordReport; mine: boolean }) {
+  const text = sampleText(r, mine);
   return (
     <>
       <div className={`note ${r.stage === "early" || r.stage === "none" ? "watch" : ""}`}>
@@ -263,6 +234,57 @@ function SampleNote({ r, mine }: { r: RecordReport; mine: boolean }) {
   );
 }
 
+export interface StatLine {
+  label: string;
+  big: string;
+  sub: string;
+  tone?: "pos" | "neg";
+}
+
+/** The four headline numbers: record, win rate, profit at the flat stake, beat the close. */
+export function recordStats(r: RecordReport, mine: boolean): StatLine[] {
+  const s = r.stats;
+  const decided = s.won + s.lost;
+  const unit = mine ? "bet" : "play";
+  return [
+    {
+      label: "Record",
+      big: `${s.won}–${s.lost}${s.push ? `–${s.push}` : ""}`,
+      sub: s.pending
+        ? `${s.pending} waiting on results`
+        : s.push
+          ? "wins, losses, pushes"
+          : "wins and losses",
+    },
+    {
+      label: "Win rate",
+      big: pct0(s.winRate),
+      sub:
+        s.expectedWinRate != null
+          ? `Flow expected ${pct0(s.expectedWinRate)}`
+          : "Flow had no chance for these",
+    },
+    {
+      label: `Profit at $${r.stake} a ${unit}`,
+      big: s.priced ? fmtMoney(r.profit) : "—",
+      tone: !s.priced ? undefined : r.profit >= 0 ? "pos" : "neg",
+      sub: s.priced
+        ? `ROI ${signedPct(s.roi)} on ${s.priced} with a price`
+        : decided
+          ? "Add your prices to see profit"
+          : "No results yet",
+    },
+    {
+      label: "Beat the closing price",
+      big: s.clv.n ? `${s.clv.beat} of ${s.clv.n}` : "—",
+      tone: s.clv.n ? (s.clv.beat * 2 >= s.clv.n ? "pos" : "neg") : undefined,
+      sub: s.clv.n
+        ? `Average ${s.clv.avg! >= 0 ? "+" : "–"}${Math.abs(s.clv.avg!).toFixed(1)} pts of chance`
+        : "Saved when the app is open before games start",
+    },
+  ];
+}
+
 function Stat({ label, big, sub, tone }: { label: string; big: string; sub: string; tone?: "pos" | "neg" }) {
   return (
     <div className="rec-stat">
@@ -273,7 +295,7 @@ function Stat({ label, big, sub, tone }: { label: string; big: string; sub: stri
   );
 }
 
-type HitView = "chance" | "signal";
+export type HitView = "chance" | "signal";
 
 /** One chart, two ways to group the same plays: by Flow's chance, or by Flow Signal. */
 function HitChart({ r }: { r: RecordReport }) {
@@ -310,11 +332,87 @@ function HitChart({ r }: { r: RecordReport }) {
 }
 
 /** "7 of 8 · 88%" */
-const hitText = (hits: number, n: number) => (n ? `${hits} of ${n} · ${pct0(hits / n)}` : "—");
+export const hitText = (hits: number, n: number) => (n ? `${hits} of ${n} · ${pct0(hits / n)}` : "—");
+
+export interface HitRow {
+  key: number;
+  label: string;
+  /** hit rate, 0 to 1 */
+  actual: number | null;
+  /** where the tick goes: Flow's chance, or the hit rate needed to profit */
+  mark: number | null;
+  hits: number;
+  n: number;
+  /** the whole story of the row in one or two sentences */
+  tip: string;
+}
+
+/** Hit rate by Flow Signal, one row per range. Under 55 is off the board, so that row only shows when it has plays. */
+export function signalRows(buckets: SignalBucket[]): HitRow[] {
+  return buckets
+    .filter((b) => b.from > 0 || b.n > 0)
+    .map((b) => ({
+      key: b.from,
+      label: b.from === 0 ? "Under 55" : b.to > 100 ? `${b.from}+` : `${b.from}–${b.to - 1}`,
+      actual: b.n ? (b.actual ?? 0) : null,
+      mark: b.breakEven,
+      hits: b.hits,
+      n: b.n,
+      tip: b.n
+        ? [
+            `${b.hits} of ${b.n} hit (${pct0(b.actual)}).`,
+            b.breakEven != null
+              ? `At their prices they needed ${pct0(b.breakEven)}${b.priced < b.n ? ` (from ${b.priced} with a price)` : ""}.`
+              : "None had a price, so there's no break-even.",
+            b.predicted != null ? `Flow's chance was ${pct0(b.predicted)}.` : "",
+          ]
+            .filter(Boolean)
+            .join(" ")
+        : "No plays in this range yet.",
+    }));
+}
+
+/** Hit rate against Flow's own chance, one row per chance range. */
+export function calibrationRows(buckets: CalibrationBucket[]): HitRow[] {
+  return buckets.map((b) => {
+    const hits = Math.round((b.actual ?? 0) * b.n);
+    return {
+      key: b.from,
+      label:
+        b.from === 0
+          ? "Under 40%"
+          : b.to === 1
+            ? "70% and up"
+            : `${Math.round(b.from * 100)}–${Math.round(b.to * 100)}%`,
+      actual: b.n ? (b.actual ?? 0) : null,
+      mark: b.predicted,
+      hits,
+      n: b.n,
+      tip: b.n
+        ? `Flow said ${pct0(b.predicted)} on average. ${hits} of ${b.n} hit (${pct0(b.actual)}).`
+        : "No plays in this range yet.",
+    };
+  });
+}
+
+function HitRows({ rows }: { rows: HitRow[] }) {
+  return (
+    <ul>
+      {rows.map((b) => (
+        <li key={b.key} title={b.tip}>
+          <span className="c-l">{b.label}</span>
+          <span className="c-track" aria-hidden="true">
+            {b.actual != null && <i className="c-bar" style={{ width: `${b.actual * 100}%` }} />}
+            {b.mark != null && <i className="c-tick" style={{ left: `${b.mark * 100}%` }} />}
+          </span>
+          <span className="c-n">{hitText(b.hits, b.n)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function SignalHits({ buckets }: { buckets: SignalBucket[] }) {
-  // Under 55 is off the board, so that row only shows when it has plays.
-  const shown = buckets.filter((b) => b.from > 0 || b.n > 0);
   return (
     <div className="calib">
       <div className="legend">
@@ -327,32 +425,7 @@ function SignalHits({ buckets }: { buckets: SignalBucket[] }) {
           Needed to profit
         </span>
       </div>
-      <ul>
-        {shown.map((b) => {
-          const label = b.from === 0 ? "Under 55" : b.to > 100 ? `${b.from}+` : `${b.from}–${b.to - 1}`;
-          const tip = b.n
-            ? [
-                `${b.hits} of ${b.n} hit (${pct0(b.actual)}).`,
-                b.breakEven != null
-                  ? `At their prices they needed ${pct0(b.breakEven)}${b.priced < b.n ? ` (from ${b.priced} with a price)` : ""}.`
-                  : "None had a price, so there's no break-even.",
-                b.predicted != null ? `Flow's chance was ${pct0(b.predicted)}.` : "",
-              ]
-                .filter(Boolean)
-                .join(" ")
-            : "No plays in this range yet.";
-          return (
-            <li key={b.from} title={tip}>
-              <span className="c-l">{label}</span>
-              <span className="c-track" aria-hidden="true">
-                {b.n > 0 && <i className="c-bar" style={{ width: `${(b.actual ?? 0) * 100}%` }} />}
-                {b.breakEven != null && <i className="c-tick" style={{ left: `${b.breakEven * 100}%` }} />}
-              </span>
-              <span className="c-n">{hitText(b.hits, b.n)}</span>
-            </li>
-          );
-        })}
-      </ul>
+      <HitRows rows={signalRows(buckets)} />
     </div>
   );
 }
@@ -370,41 +443,30 @@ function Calibration({ buckets }: { buckets: CalibrationBucket[] }) {
           Flow's chance
         </span>
       </div>
-      <ul>
-        {buckets.map((b) => {
-          const label = `${Math.round(b.from * 100)}–${Math.round(b.to * 100)}%`;
-          const tip = b.n
-            ? `Flow said ${pct0(b.predicted)} on average. ${Math.round((b.actual ?? 0) * b.n)} of ${b.n} hit (${pct0(b.actual)}).`
-            : "No plays in this range yet.";
-          return (
-            <li key={b.from} title={tip}>
-              <span className="c-l">{b.from === 0 ? "Under 40%" : b.to === 1 ? "70% and up" : label}</span>
-              <span className="c-track" aria-hidden="true">
-                {b.n > 0 && <i className="c-bar" style={{ width: `${(b.actual ?? 0) * 100}%` }} />}
-                {b.predicted != null && <i className="c-tick" style={{ left: `${b.predicted * 100}%` }} />}
-              </span>
-              <span className="c-n">{hitText(Math.round((b.actual ?? 0) * b.n), b.n)}</span>
-            </li>
-          );
-        })}
-      </ul>
+      <HitRows rows={calibrationRows(buckets)} />
     </div>
   );
 }
 
-function Tuning({ r }: { r: RecordReport }) {
+/** Where the form weight stands, for the Every Flow play view. */
+export function tuningText(r: RecordReport): string {
   const t = r.tuning;
   const now = Math.round(t.current * 100);
+  return `Flow's chance starts at the price's chance and moves ${now}% of the way toward recent form. ${
+    t.best == null
+      ? `After ${t.needed} graded plays with a real price (${t.n} so far), this shows whether ${now}% is right.`
+      : t.best === t.current
+        ? `${t.n} graded plays say ${now}% is right.`
+        : `${t.n} graded plays fit ${Math.round(t.best * 100)}% best. ${t.best < t.current ? "Lower means trust the price more." : "Higher means trust recent form more."} We change it only after a review.`
+  }`;
+}
+
+function Tuning({ r }: { r: RecordReport }) {
+  const text = tuningText(r);
   return (
     <div className="note">
       <span>
-        <b>Tuning Flow.</b> Flow's chance starts at the price's chance and moves {now}% of the way toward
-        recent form.{" "}
-        {t.best == null
-          ? `After ${t.needed} graded plays with a real price (${t.n} so far), this shows whether ${now}% is right.`
-          : t.best === t.current
-            ? `${t.n} graded plays say ${now}% is right.`
-            : `${t.n} graded plays fit ${Math.round(t.best * 100)}% best. ${t.best < t.current ? "Lower means trust the price more." : "Higher means trust recent form more."} We change it only after a review.`}
+        <b>Tuning Flow.</b> {text}
       </span>
     </div>
   );
@@ -454,17 +516,21 @@ function WaitMark({ n }: { n: number }) {
   );
 }
 
+/** Dollars at the flat stake from units, or null when nothing had a price. */
+export const unitsMoney = (units: number | null) =>
+  units == null ? null : Math.round(units * STAKE_DOLLARS * 100) / 100;
+
 function MoneyText({ units }: { units: number | null }) {
-  if (units == null) return <span className="na">—</span>;
-  const d = Math.round(units * STAKE_DOLLARS * 100) / 100;
+  const d = unitsMoney(units);
+  if (d == null) return <span className="na">—</span>;
   return <span className={tone(d)}>{fmtMoney(d)}</span>;
 }
 
-const tone = (x: number | null) => (x == null || x === 0 ? "" : x > 0 ? "pos" : "neg");
-const wlText = (s: RecordStats) => `${s.won}–${s.lost}${s.push ? `–${s.push}` : ""}`;
-const recordText = (s: RecordStats) => `${wlText(s)}${s.pending ? ` (${s.pending} waiting)` : ""}`;
+export const tone = (x: number | null) => (x == null || x === 0 ? "" : x > 0 ? "pos" : "neg");
+export const wlText = (s: RecordStats) => `${s.won}–${s.lost}${s.push ? `–${s.push}` : ""}`;
+export const recordText = (s: RecordStats) => `${wlText(s)}${s.pending ? ` (${s.pending} waiting)` : ""}`;
 
-const RESULT: Record<string, { text: string; cls: string }> = {
+export const RESULT: Record<string, { text: string; cls: string }> = {
   win: { text: "Won", cls: "pos" },
   loss: { text: "Lost", cls: "neg" },
   push: { text: "Push", cls: "na" },
@@ -638,7 +704,21 @@ function DayBets({
   );
 }
 
-const DAYS_SHOWN = 30;
+export const DAYS_SHOWN = 30;
+
+/** The last 30 days for the profit chart, oldest first, with the scale and its best and worst days. */
+export function profitWindow(days: RecordReport["byDay"], allTotal: number) {
+  const shown = days.slice(0, DAYS_SHOWN).reverse();
+  const priced = shown.filter((d) => d.stats.priced > 0);
+  // The headline total comes from the report (core math); only a cut-down window sums its own days.
+  const total = days.length <= DAYS_SHOWN ? allTotal : priced.reduce((t, d) => t + d.profit, 0);
+  const up = Math.max(0, ...priced.map((d) => d.profit));
+  const down = Math.max(0, ...priced.map((d) => -d.profit));
+  const span = up + down || 1;
+  const best = priced.length ? priced.reduce((a, b) => (b.profit > a.profit ? b : a)) : null;
+  const worst = priced.length ? priced.reduce((a, b) => (b.profit < a.profit ? b : a)) : null;
+  return { shown, priced, total, up, span, best, worst };
+}
 
 /** Daily profit as bars around a zero line: mint above, rose below. Hover a bar for that day's record. */
 function ProfitByDay({
@@ -650,15 +730,7 @@ function ProfitByDay({
   total: number;
   unit: string;
 }) {
-  const shown = days.slice(0, DAYS_SHOWN).reverse();
-  const priced = shown.filter((d) => d.stats.priced > 0);
-  // The headline total comes from the report (core math); only a cut-down window sums its own days.
-  const total = days.length <= DAYS_SHOWN ? allTotal : priced.reduce((t, d) => t + d.profit, 0);
-  const up = Math.max(0, ...priced.map((d) => d.profit));
-  const down = Math.max(0, ...priced.map((d) => -d.profit));
-  const span = up + down || 1;
-  const best = priced.length ? priced.reduce((a, b) => (b.profit > a.profit ? b : a)) : null;
-  const worst = priced.length ? priced.reduce((a, b) => (b.profit < a.profit ? b : a)) : null;
+  const { shown, priced, total, up, span, best, worst } = profitWindow(days, allTotal);
   return (
     <>
       <h3>

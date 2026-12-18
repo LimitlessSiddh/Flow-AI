@@ -1,0 +1,111 @@
+import { DEFAULT_FILTERS, type FilterState } from "../../../lib/filters";
+import { BigButton, Cell, Segmented, Sheet, Switch } from "../../phone-ui";
+
+const MARKETS: { id: string; name: string }[] = [
+  { id: "all", name: "All" },
+  { id: "prop", name: "Props" },
+  { id: "moneyline", name: "Money" },
+  { id: "spread", name: "Spread" },
+  { id: "total", name: "Total" },
+];
+const SORTS: { id: FilterState["sort"]; name: string }[] = [
+  { id: "rank", name: "Best" },
+  { id: "signal", name: "Signal" },
+  { id: "value", name: "Value" },
+  { id: "time", name: "Time" },
+];
+
+/** How many choices differ from a fresh board (sport and game live on the page, not here). */
+export function filterCount(f: FilterState): number {
+  return (["market", "lines", "minSig", "watch", "savedOnly", "goodPrice", "sort"] as const).filter(
+    (k) => f[k] !== DEFAULT_FILTERS[k],
+  ).length;
+}
+
+/** The desktop's filter row as one sheet: segmented choices on top, switches below, a live count on the button. */
+export function FilterSheet({
+  open,
+  onClose,
+  f,
+  set,
+  shown,
+}: {
+  open: boolean;
+  onClose: () => void;
+  f: FilterState;
+  set: (p: Partial<FilterState>) => void;
+  /** plays the list shows with these filters */
+  shown: number;
+}) {
+  const reset = () =>
+    set({
+      market: DEFAULT_FILTERS.market,
+      lines: DEFAULT_FILTERS.lines,
+      minSig: DEFAULT_FILTERS.minSig,
+      watch: DEFAULT_FILTERS.watch,
+      savedOnly: DEFAULT_FILTERS.savedOnly,
+      goodPrice: DEFAULT_FILTERS.goodPrice,
+      sort: DEFAULT_FILTERS.sort,
+    });
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="Filters"
+      right={
+        <button className="m-textbtn" disabled={!filterCount(f)} onClick={reset}>
+          Reset
+        </button>
+      }
+      cancel="Close"
+      footer={
+        <BigButton onClick={onClose}>
+          Show {shown} {shown === 1 ? "play" : "plays"}
+        </BigButton>
+      }
+    >
+      <p className="m-group-label">Sort</p>
+      <Segmented label="Sort" options={SORTS} value={f.sort} onChange={(sort) => set({ sort })} />
+      <p className="m-group-label">Bet type</p>
+      <Segmented label="Bet type" options={MARKETS} value={f.market} onChange={(market) => set({ market })} />
+      <p className="m-group-label">Flow Signal</p>
+      <Segmented
+        label="Flow Signal"
+        options={[
+          { id: "0", name: "Any" },
+          { id: "65", name: "Warm and Hot" },
+          { id: "80", name: "Hot only" },
+        ]}
+        value={String(f.minSig)}
+        onChange={(v) => set({ minSig: Number(v) })}
+      />
+      <p className="m-group-label">Lines</p>
+      <Segmented
+        label="Lines"
+        options={[
+          { id: "all", name: "All" },
+          { id: "book", name: "Real prices" },
+          { id: "estimated", name: "Estimated" },
+        ]}
+        value={f.lines}
+        onChange={(lines) => set({ lines })}
+      />
+      <p className="m-group-label">Show</p>
+      <div className="m-group">
+        <Cell label="Watch plays" sub="Thin, stale or uncertain evidence">
+          <Switch label="Watch plays" checked={f.watch} onChange={(watch) => set({ watch })} />
+        </Cell>
+        <Cell label="Starred only">
+          <Switch label="Starred only" checked={f.savedOnly} onChange={(savedOnly) => set({ savedOnly })} />
+        </Cell>
+        <Cell label="Good price only" sub="Flow's chance beats the price">
+          <Switch
+            label="Good price only"
+            checked={f.goodPrice}
+            onChange={(goodPrice) => set({ goodPrice })}
+          />
+        </Cell>
+      </div>
+    </Sheet>
+  );
+}
