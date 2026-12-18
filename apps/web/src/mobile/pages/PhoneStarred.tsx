@@ -281,7 +281,7 @@ function Starred(p: PageProps & { board: NonNullable<PageProps["board"]> }) {
                     onClick={() => (st.arming ? st.bulk("all") : st.setArming(true))}
                   >
                     <Ico I={Eraser} small />
-                    {st.arming ? `Tap again to clear all ${onPage.length}` : "Clear all"}
+                    {st.arming ? `Clear all ${onPage.length}?` : "Clear all"}
                   </button>
                 </div>
               )}
