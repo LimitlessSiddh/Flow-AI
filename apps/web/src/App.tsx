@@ -1,7 +1,5 @@
-import type { OddsFormat, PlaySummary } from "@flow/core";
-import { useQueryClient } from "@tanstack/react-query";
+import type { PlaySummary } from "@flow/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api/client";
 import { AddPlayDialog } from "./components/AddPlayDialog";
 import { HelpPanel, PastBar, ScanBar } from "./components/Bars";
 import { BoardHead } from "./components/BoardHead";
@@ -16,7 +14,11 @@ import { PlayList } from "./components/PlayList";
 import { SearchBar } from "./components/SearchBar";
 import { SearchResults, type BetTab } from "./components/SearchResults";
 import { Toast, type ToastMsg } from "./components/Toast";
-import { useBoard, useInvalidate, useMeta, usePlayState } from "./hooks/queries";
+import { useOddsFormat, useTheme } from "./hooks/prefs";
+import { useBoard, useMeta, usePlayState } from "./hooks/queries";
+import { useScan } from "./hooks/scan";
+import { PhoneApp } from "./mobile/PhoneApp";
+import { usePhone } from "./mobile/usePhone";
 import {
   activeFilters,
   DEFAULT_FILTERS,
@@ -28,11 +30,14 @@ import {
 import { buildIndex, EMPTY_SEARCH, runSearch, type SearchQuery } from "./lib/search";
 import { load, save } from "./lib/store";
 
-type Theme = "dark" | "light";
-const systemTheme = (): Theme => (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
 const mobile = () => matchMedia("(max-width:900px)").matches;
 
+/** iPhones get the phone app; everything wider keeps the desktop board. */
 export function App() {
+  return usePhone() ? <PhoneApp /> : <DesktopApp />;
+}
+
+function DesktopApp() {
   const { data: meta, error: metaErr } = useMeta();
   const today = meta?.today;
   const tz = meta?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -59,27 +64,8 @@ export function App() {
     history.replaceState(null, "", id ? `#${encodeURIComponent(id)}` : location.pathname + location.search);
   }, []);
 
-  const [theme, setTheme] = useState<Theme>(
-    () => (document.documentElement.dataset.theme as Theme) || systemTheme(),
-  );
-  const toggleTheme = () => {
-    const next: Theme = theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    save("flow-theme", next);
-    try {
-      localStorage.setItem("flow-theme", next);
-    } catch {
-      /* ignore */
-    }
-    setTheme(next);
-  };
-
-  const [fmtOverride, setFmt] = useState<OddsFormat | null>(null);
-  const fmt: OddsFormat = fmtOverride ?? (meta?.settings.oddsFormat === "decimal" ? "decimal" : "american");
-  const setOddsFormat = (x: OddsFormat) => {
-    setFmt(x);
-    api.saveSettings({ oddsFormat: x }).catch(() => {});
-  };
+  const { theme, toggle: toggleTheme } = useTheme();
+  const [fmt, setOddsFormat] = useOddsFormat(meta);
 
   const [view, setViewState] = useState<View>(() => {
     const v = load<string>("flow-view", "board");
@@ -102,60 +88,7 @@ export function App() {
     tTimer.current = window.setTimeout(() => setToastMsg(null), 4500);
   }, []);
 
-  // scanning
-  const qc = useQueryClient();
-  const invalidate = useInvalidate();
-  const [scan, setScan] = useState<{ id: string; steps: { text: string; level: string }[] } | null>(null);
-  const runScan = async () => {
-    if (!date) return;
-    try {
-      const r = await api.scan(date);
-      if (r.id) setScan({ id: r.id, steps: [] });
-    } catch (e) {
-      showToast((e as Error).message);
-    }
-  };
-  useEffect(() => {
-    if (!scan) return;
-    const t = window.setInterval(async () => {
-      try {
-        const s = await api.scanStatus(scan.id);
-        setScan({ id: scan.id, steps: s.steps });
-        if (s.status !== "running") {
-          clearInterval(t);
-          setScan(null);
-          invalidate();
-          showToast(
-            s.status === "done"
-              ? `Scan finished. ${s.playCount ?? 0} plays on the board.`
-              : "The scan failed. Check the server log.",
-          );
-        } else qc.invalidateQueries({ queryKey: ["board"] });
-      } catch {
-        /* keep polling */
-      }
-    }, 1200);
-    return () => clearInterval(t);
-  }, [scan?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const [settling, setSettling] = useState(false);
-  const settle = async () => {
-    if (!date) return;
-    setSettling(true);
-    try {
-      const r = await api.settle(date);
-      invalidate();
-      showToast(
-        r.settled || r.picks
-          ? `Graded ${r.settled} plays${r.picks ? ` and ${r.picks} of your bets` : ""}.`
-          : "No final games to grade yet.",
-      );
-    } catch (e) {
-      showToast((e as Error).message);
-    } finally {
-      setSettling(false);
-    }
-  };
+  const { scan, runScan, settle, settling } = useScan(date, showToast);
 
   const state = usePlayState();
   const dismiss = (id: string) => {

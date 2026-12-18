@@ -4,7 +4,7 @@ import { fmtDay } from "../../lib/format";
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 /** A dot from fewer plays than this is mostly noise, so the chart leaves it out. */
-const MIN_BUCKET_DOTS = 20;
+export const MIN_BUCKET_DOTS = 20;
 
 /** Flow's chance (x) against how often those plays won (y). Dot size = plays; bar = 90% range. */
 export function CalibrationChart({ buckets }: { buckets: CalibrationRange[] }) {

@@ -1,0 +1,649 @@
+/* Board on iPhone. Reuses the desktop's search, games strip, tape and score classes, resized for a thumb. */
+
+/* the day under the title: a tappable pill that opens the calendar */
+.m-daybar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+.m-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 0 10px 0 12px;
+  border-radius: 17px;
+  background: var(--m-fill) !important;
+  color: var(--fg) !important;
+  font-size: 15px !important;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.m-date .m-i {
+  color: var(--muted);
+}
+.m-date.quiet {
+  background: none !important;
+  color: var(--accent) !important;
+  padding: 0 4px;
+}
+.m-board-sub {
+  margin: -4px 0 14px;
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--muted);
+}
+.m-board-sub b {
+  color: var(--fg-2);
+  font-weight: 500;
+}
+
+/* scan running: one live line, like a download in Safari */
+.m-scan {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin: -4px 0 14px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--accent-bg);
+  color: var(--fg-2);
+  font-size: 14px;
+}
+.m-scan span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-scan-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: m-pulse 1.4s ease-in-out infinite;
+}
+@keyframes m-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.m-grade {
+  margin: 0 0 14px;
+  height: 44px !important;
+  font-size: 15px !important;
+}
+
+/* four counts in one hairline strip; today they're quick filters */
+.m-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.m-stats > * {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 60px;
+  padding: 10px 12px;
+  text-align: left;
+}
+.m-stats > * + * {
+  border-left: 1px solid var(--line) !important;
+}
+.m-stats b {
+  font-family: var(--f-brand);
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.m-stats span {
+  font-size: 12px;
+  line-height: 15px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m-stats .t-accent {
+  color: var(--accent);
+}
+.m-stats .t-pos {
+  color: var(--pos);
+}
+.m-stats .t-neg {
+  color: var(--neg);
+}
+.m-stats button[aria-pressed="true"] {
+  background: var(--accent-bg) !important;
+}
+.m-stats button[aria-pressed="true"] span {
+  color: var(--accent);
+}
+
+/* search: the desktop's, compact; suggestions drop in place */
+.m-search .srch {
+  padding-top: 14px;
+}
+.m-search .srch-box {
+  height: 44px;
+  padding: 0 6px 0 14px;
+  border-radius: 12px;
+  background: var(--m-fill);
+  border-color: transparent;
+}
+.m-search .srch-box input {
+  font-size: 17px; /* 16px or more stops iOS zooming in on focus */
+}
+.m-search .srch-keys,
+.m-search .srch-foot {
+  display: none;
+}
+.m-search .srch-list {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-height: 52dvh;
+  border-radius: 12px;
+}
+.m-search .srch-o {
+  min-height: 52px;
+}
+
+/* games strip: edge to edge, smaller cards */
+.m-rail .wrap {
+  padding: 0;
+  max-width: none;
+  margin: 0 calc(-1 * var(--m-pad));
+}
+.m-rail .rail {
+  padding: 14px var(--m-pad);
+  border-bottom: 0;
+  gap: 8px;
+  scroll-padding-inline: var(--m-pad);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.m-rail .game {
+  min-width: 138px;
+  padding: 9px 12px 10px;
+  gap: 4px;
+  border-radius: 12px;
+}
+.m-rail .g-teams {
+  font-size: 15px;
+}
+.m-rail .game:active {
+  transform: scale(0.97);
+}
+
+/* sport + filters on one line */
+.m-boardbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.m-boardbar .m-seg {
+  flex: 1;
+}
+.m-filterbtn {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--m-fill) !important;
+  color: var(--fg-2) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.m-filterbtn.on {
+  background: var(--accent-bg) !important;
+  color: var(--accent) !important;
+}
+.m-filtern {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 11px;
+  line-height: 18px;
+  font-weight: 700;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+/* search summary */
+.m-sres .sres {
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  display: grid;
+  gap: 12px;
+}
+.m-sres .sres-tabs {
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--m-pad));
+  padding: 0 var(--m-pad);
+}
+
+/* list */
+.m-listhead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.m-listhead span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-listhead span:last-child {
+  flex: none;
+}
+.m-row {
+  position: relative;
+  border-bottom: 1px solid var(--line);
+}
+.m-row-main {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: start;
+  padding: 14px 0 13px;
+  text-align: left;
+  transition: background-color 0.15s;
+}
+.m-row-main:active {
+  background: var(--hover);
+}
+.m-row-logo {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+}
+.m-row-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.m-row-who {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-row-pick {
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--fg-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-row-pick b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.m-row-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.m-row-meta .flag {
+  font-size: 12px;
+}
+.m-row-tape {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 6px;
+}
+.m-row-tape .tape {
+  height: 20px;
+}
+.m-row-tape .tape i {
+  width: 6px;
+}
+.m-row-tape small {
+  font-size: 12px;
+  line-height: 14px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m-row-tape small.hot {
+  color: var(--accent);
+  font-weight: 600;
+}
+.m-row-res {
+  margin-top: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--fg-2);
+}
+.m-row-res b {
+  font-weight: 600;
+  margin-right: 4px;
+}
+.m-row-res.won b {
+  color: var(--pos);
+}
+.m-row-res.lost b {
+  color: var(--neg);
+}
+.m-row-score {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 56px;
+  padding-top: 1px;
+}
+.m-row-score .sig {
+  font-size: 26px;
+  line-height: 26px;
+}
+.m-row-score .val {
+  font-size: 14px;
+  line-height: 18px;
+}
+.m-row-score .val.na {
+  color: var(--muted);
+}
+/* the star sits under the logo, its own 44 pt target */
+.m-row-star {
+  position: absolute;
+  left: -2px;
+  bottom: 4px;
+  width: 44px;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted) !important;
+}
+.m-row-star[aria-pressed="true"] {
+  color: var(--accent) !important;
+}
+.m-row-star[aria-pressed="true"] .m-i {
+  fill: currentColor;
+}
+.m-more {
+  width: 100%;
+  min-height: 52px;
+  color: var(--accent) !important;
+  font-size: 15px !important;
+  font-weight: 500;
+}
+
+/* empty, loading, fine print */
+.m-empty {
+  padding: 40px 12px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--muted);
+}
+.m-empty b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 17px;
+  color: var(--fg);
+  font-weight: 600;
+}
+.m-empty .m-textbtn {
+  display: block;
+  margin: 8px auto 0;
+}
+.m-skel {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+.m-skel i {
+  height: 76px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--m-fill) 30%, var(--m-fill-2) 50%, var(--m-fill) 70%) 0 0 / 300%
+    100%;
+  animation: m-shimmer 1.4s linear infinite;
+}
+@keyframes m-shimmer {
+  to {
+    background-position: -150% 0;
+  }
+}
+.m-loading {
+  height: 60dvh;
+}
+.m-fine {
+  margin: 28px 0 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--muted);
+}
+.m-supp {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.m-supp summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+.m-supp ul {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 6px;
+}
+
+/* calendar sheet */
+.m-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -10px 4px;
+}
+.m-cal-head b {
+  font-size: 17px;
+  font-weight: 600;
+}
+.m-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 4px;
+  text-align: center;
+}
+.m-wd {
+  font-size: 12px;
+  line-height: 24px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.m-day {
+  justify-self: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 17px !important;
+  color: var(--muted) !important;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+}
+.m-day.has {
+  color: var(--fg) !important;
+  font-weight: 600;
+}
+.m-day.up {
+  background: color-mix(in srgb, var(--pos) 16%, transparent) !important;
+  color: var(--pos) !important;
+}
+.m-day.down {
+  background: color-mix(in srgb, var(--neg) 16%, transparent) !important;
+  color: var(--neg) !important;
+}
+.m-day.today::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.m-day[aria-pressed="true"] {
+  background: var(--accent) !important;
+  color: var(--accent-ink) !important;
+}
+.m-day[aria-pressed="true"]::after {
+  background: var(--accent-ink);
+}
+.m-daycard {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--m-fill);
+  display: grid;
+  gap: 6px;
+  min-height: 96px;
+}
+.m-daycard-day {
+  font-size: 15px;
+  font-weight: 600;
+}
+.m-daycard-row {
+  display: grid;
+  grid-template-columns: 1fr auto 84px;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--fg-2);
+  font-variant-numeric: tabular-nums;
+}
+.m-daycard-row .rec {
+  color: var(--fg);
+  font-weight: 600;
+}
+.m-daycard-row b,
+.m-daycard-row .n {
+  text-align: right;
+}
+.m-daycard-row b.up {
+  color: var(--pos);
+}
+.m-daycard-row b.down {
+  color: var(--neg);
+}
+.m-daycard-row .n {
+  color: var(--muted);
+}
+.m-daycard-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+.m-cal-quick {
+  margin-top: 14px;
+}
+.m-group-foot .up {
+  color: var(--pos);
+}
+.m-group-foot .down {
+  color: var(--neg);
+}
+
+/* settings sheet */
+.m-gap {
+  margin-top: 24px;
+}
+.m-cell-ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.m-help .help {
+  margin-top: 12px;
+  border: 0;
+  background: none;
+}
+.m-help .help .wrap {
+  padding: 0 4px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+}
+.m-help .help p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 21px;
+  color: var(--fg-2);
+}
+.m-help .help b {
+  display: block;
+  color: var(--fg);
+}
+
+/* the desktop's Add play dialog, shown as a sheet */
+.m-app dialog.dlg {
+  margin: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: calc(100dvh - 40px);
+  border-radius: 16px 16px 0 0;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.m-app dialog.dlg input,
+.m-app dialog.dlg select {
+  font-size: 16px;
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-scan-dot,
+  .m-skel i {
+    animation: none;
+  }
+}
+
+/* 34 pt pill, 44 pt tap area (iOS minimum) */
+.m-date,
+.m-filterbtn {
+  position: relative;
+}
+.m-date::after,
+.m-filterbtn::after {
+  content: "";
+  position: absolute;
+  inset: -5px 0;
+}

@@ -40,13 +40,13 @@ import { load, save } from "../../lib/store";
 import { PageHead } from "../PageHead";
 import { CalibrationChart, CloseChart, RangeBar, TrendChart } from "./charts";
 
-type Range = "7" | "30" | "all";
-const RANGES: { key: Range; label: string }[] = [
+export type Range = "7" | "30" | "all";
+export const RANGES: { key: Range; label: string }[] = [
   { key: "7", label: "7 days" },
   { key: "30", label: "30 days" },
   { key: "all", label: "All time" },
 ];
-const GROUPS: { key: ScoreGroup; label: string }[] = [
+export const GROUPS: { key: ScoreGroup; label: string }[] = [
   { key: "league", label: "Sport" },
   { key: "kind", label: "Bet type" },
   { key: "stat", label: "Prop stat" },
@@ -73,20 +73,19 @@ export function VerdictPill({ v }: { v: Verdict }) {
   );
 }
 
-/** Scorecard: is Flow's model right, and which kinds of plays can be trusted? */
-export function ScorecardPage({ meta, fmt }: { meta: Meta; fmt: OddsFormat }) {
+export interface ScorecardView {
+  view: RecordView;
+  range: Range;
+  league: string | null;
+  version: string | null;
+}
+
+/** Whose plays, which dates, which sport and model, remembered per device (the desktop and phone share it). */
+export function useScorecardView(meta: Meta) {
   const [opts, setOpts] = useState(() =>
-    load<{ view: RecordView; range: Range; league: string | null; version: string | null }>(
-      "flow-scorecard",
-      {
-        view: "all",
-        range: "all",
-        league: null,
-        version: null,
-      },
-    ),
+    load<ScorecardView>("flow-scorecard", { view: "all", range: "all", league: null, version: null }),
   );
-  const set = (p: Partial<typeof opts>) =>
+  const set = (p: Partial<ScorecardView>) =>
     setOpts((cur) => {
       const next = { ...cur, ...p };
       save("flow-scorecard", next);
@@ -98,6 +97,82 @@ export function ScorecardPage({ meta, fmt }: { meta: Meta; fmt: OddsFormat }) {
     version: opts.version,
     from: opts.range === "all" ? null : addDays(meta.today, -(Number(opts.range) - 1)),
   };
+  return { opts, set, params };
+}
+
+export interface SummaryStat {
+  label: string;
+  big: string;
+  /** tone class: pos, neg, mut or none */
+  cls: string;
+  sub: React.ReactNode;
+}
+
+/** The five summary numbers, each with its label, tone and the line under it. Shared with the phone. */
+export function summaryStats(r: ScorecardReport): SummaryStat[] {
+  const o = r.overall;
+  const roi = r.range && o.priced >= MIN_FOR_VERDICT ? r.range : null;
+  const cal = r.calibration.n >= MIN_FOR_VERDICT;
+  return [
+    {
+      label: "Record",
+      big: o.decided ? `${o.won}–${o.lost}` : "0–0",
+      cls: "",
+      sub: `${o.push ? `${o.push} pushes · ` : ""}${o.pending ? `${n0(o.pending)} waiting on results` : `${n0(o.decided)} graded`}`,
+    },
+    {
+      label: `ROI at a flat $${r.stake}`,
+      big: roi ? signed(roi.roi) : "–",
+      cls: roi ? tone(roi.roi) : "mut",
+      sub: roi ? (
+        <>
+          Likely between <span className="tn">{signed(roi.low)}</span> and{" "}
+          <span className="tn">{signed(roi.high)}</span>
+        </>
+      ) : (
+        `Shows at ${MIN_FOR_VERDICT} priced results (${n0(o.priced)} so far)`
+      ),
+    },
+    {
+      label: `Profit at a flat $${r.stake}`,
+      big: o.priced >= MIN_FOR_VERDICT ? money(r.profit) : "–",
+      cls: o.priced >= MIN_FOR_VERDICT ? tone(r.profit) : "mut",
+      sub: o.priced ? `$${n0(o.priced * r.stake)} staked on paper` : "No priced results yet",
+    },
+    {
+      label: "Beat the close",
+      big: o.close.n >= MIN_FOR_VERDICT ? pctText(o.close.beatRate) : "–",
+      cls: o.close.n >= MIN_FOR_VERDICT ? tone((o.close.beatRate ?? 0.5) - 0.5) : "mut",
+      sub:
+        o.close.n >= MIN_FOR_VERDICT
+          ? `of ${n0(o.close.n)} plays with a closing price`
+          : `${n0(o.close.n)} closing prices saved so far`,
+    },
+    {
+      label: "Chance accuracy",
+      big: cal && r.calibration.accuracy != null ? `${r.calibration.accuracy.toFixed(1)} pts` : "–",
+      cls: cal ? "" : "mut",
+      sub: cal ? "average miss between said and won" : `Shows at ${MIN_FOR_VERDICT} graded`,
+    },
+  ];
+}
+
+/** Which trust stage the graded count has reached, and how full each stage's bar is. */
+export function trustLadder(decided: number) {
+  const idx = TRUST_STAGES.reduce((a, t, i) => (decided >= t.from ? i : a), 0);
+  return {
+    idx,
+    stages: TRUST_STAGES.map((t, i) => {
+      const next = TRUST_STAGES[i + 1]?.from ?? t.from * 2;
+      const fill = Math.max(0, Math.min(1, (decided - t.from) / (next - t.from)));
+      return { ...t, fill: i < idx ? 1 : i === idx ? fill : 0 };
+    }),
+  };
+}
+
+/** Scorecard: is Flow's model right, and which kinds of plays can be trusted? */
+export function ScorecardPage({ meta, fmt }: { meta: Meta; fmt: OddsFormat }) {
+  const { opts, set, params } = useScorecardView(meta);
   const { data: r, error } = useScorecard(params);
   const [sel, setSel] = useState<string | null>(null);
   const selected = r?.segments.find((s) => s.id === sel) ?? null;
@@ -197,17 +272,18 @@ function VersionPicker({ r, onPick }: { r: ScorecardReport; onPick: (v: string |
   );
 }
 
-const pctText = (x: number | null, dp = 1) => (x == null ? "–" : `${(x * 100).toFixed(dp)}%`);
-const signed = (x: number, dp = 1) => `${x > 0 ? "+" : x < 0 ? "–" : ""}${Math.abs(x * 100).toFixed(dp)}%`;
-const tone = (x: number | null | undefined) => (x == null ? "" : x > 0 ? "pos" : x < 0 ? "neg" : "");
-const n0 = (n: number) => n.toLocaleString("en-US");
+export const pctText = (x: number | null, dp = 1) => (x == null ? "–" : `${(x * 100).toFixed(dp)}%`);
+export const signed = (x: number, dp = 1) =>
+  `${x > 0 ? "+" : x < 0 ? "–" : ""}${Math.abs(x * 100).toFixed(dp)}%`;
+export const tone = (x: number | null | undefined) => (x == null ? "" : x > 0 ? "pos" : x < 0 ? "neg" : "");
+export const n0 = (n: number) => n.toLocaleString("en-US");
 
 function listJoin(a: string[]) {
   if (a.length < 3) return a.join(" and ");
   return `${a.slice(0, -1).join(", ")} and ${a.at(-1)}`;
 }
 
-function headline(r: ScorecardReport, mine: boolean): { lead: string; rest: string } {
+export function headline(r: ScorecardReport, mine: boolean): { lead: string; rest: string } {
   const who = mine ? "your bets" : "Flow";
   const o = r.overall;
   if (o.plays === 0)
@@ -274,53 +350,11 @@ function Report({
       </section>
 
       <section className="scr-strip" aria-label="Summary">
-        <Stat label="Record" big={o.decided ? `${o.won}–${o.lost}` : "0–0"}>
-          {o.push ? `${o.push} pushes · ` : ""}
-          {o.pending ? `${n0(o.pending)} waiting on results` : `${n0(o.decided)} graded`}
-        </Stat>
-        <Stat
-          label={`ROI at a flat $${r.stake}`}
-          big={r.range && o.priced >= MIN_FOR_VERDICT ? signed(r.range.roi) : "–"}
-          cls={r.range && o.priced >= MIN_FOR_VERDICT ? tone(r.range.roi) : "mut"}
-        >
-          {r.range && o.priced >= MIN_FOR_VERDICT ? (
-            <>
-              Likely between <span className="tn">{signed(r.range.low)}</span> and{" "}
-              <span className="tn">{signed(r.range.high)}</span>
-            </>
-          ) : (
-            `Shows at ${MIN_FOR_VERDICT} priced results (${n0(o.priced)} so far)`
-          )}
-        </Stat>
-        <Stat
-          label={`Profit at a flat $${r.stake}`}
-          big={o.priced >= MIN_FOR_VERDICT ? money(r.profit) : "–"}
-          cls={o.priced >= MIN_FOR_VERDICT ? tone(r.profit) : "mut"}
-        >
-          {o.priced ? `$${n0(o.priced * r.stake)} staked on paper` : "No priced results yet"}
-        </Stat>
-        <Stat
-          label="Beat the close"
-          big={o.close.n >= MIN_FOR_VERDICT ? pctText(o.close.beatRate) : "–"}
-          cls={o.close.n >= MIN_FOR_VERDICT ? tone((o.close.beatRate ?? 0.5) - 0.5) : "mut"}
-        >
-          {o.close.n >= MIN_FOR_VERDICT
-            ? `of ${n0(o.close.n)} plays with a closing price`
-            : `${n0(o.close.n)} closing prices saved so far`}
-        </Stat>
-        <Stat
-          label="Chance accuracy"
-          big={
-            r.calibration.n >= MIN_FOR_VERDICT && r.calibration.accuracy != null
-              ? `${r.calibration.accuracy.toFixed(1)} pts`
-              : "–"
-          }
-          cls={r.calibration.n >= MIN_FOR_VERDICT ? "" : "mut"}
-        >
-          {r.calibration.n >= MIN_FOR_VERDICT
-            ? "average miss between said and won"
-            : `Shows at ${MIN_FOR_VERDICT} graded`}
-        </Stat>
+        {summaryStats(r).map((x) => (
+          <Stat key={x.label} label={x.label} big={x.big} cls={x.cls}>
+            {x.sub}
+          </Stat>
+        ))}
       </section>
 
       <div className="scr-pair">
@@ -484,7 +518,7 @@ function Report({
   );
 }
 
-const money = (x: number) => `${x >= 0 ? "+" : "–"}$${Math.abs(x).toFixed(0)}`;
+export const money = (x: number) => `${x >= 0 ? "+" : "–"}$${Math.abs(x).toFixed(0)}`;
 
 function Stat({
   label,
@@ -507,7 +541,7 @@ function Stat({
 }
 
 function Trust({ decided }: { decided: number }) {
-  const idx = TRUST_STAGES.reduce((a, t, i) => (decided >= t.from ? i : a), 0);
+  const { idx, stages } = trustLadder(decided);
   return (
     <div className="scr-trust">
       <div className="lbl">
@@ -515,18 +549,14 @@ function Trust({ decided }: { decided: number }) {
         <b className="tn">{n0(decided)} graded</b>
       </div>
       <div className="scr-ladder" aria-hidden="true">
-        {TRUST_STAGES.map((t, i) => {
-          const next = TRUST_STAGES[i + 1]?.from ?? t.from * 2;
-          const fill = Math.max(0, Math.min(1, (decided - t.from) / (next - t.from)));
-          return (
-            <span key={t.stage}>
-              <i style={{ width: `${(i < idx ? 1 : i === idx ? fill : 0) * 100}%` }} />
-            </span>
-          );
-        })}
+        {stages.map((t) => (
+          <span key={t.stage}>
+            <i style={{ width: `${t.fill * 100}%` }} />
+          </span>
+        ))}
       </div>
       <div className="scr-ladder-k">
-        {TRUST_STAGES.map((t, i) => (
+        {stages.map((t, i) => (
           <span key={t.stage} className={i === idx ? "on" : ""}>
             {t.label}
           </span>
@@ -583,7 +613,7 @@ function SegmentRow({ s, selected, onPick }: { s: ScorecardSegment; selected: bo
   );
 }
 
-function changeText(c: ModelChange): { title: string; body: string; status: string } {
+export function changeText(c: ModelChange): { title: string; body: string; status: string } {
   const f = c.facts as Record<string, number | string | null>;
   const p = (x: unknown) => `${Math.round(Number(x) * 100)}%`;
   if (c.kind === "calibration") {
@@ -631,7 +661,7 @@ function ChangeRow({ c }: { c: ModelChange }) {
   );
 }
 
-function why(s: SegmentScore): string {
+export function why(s: SegmentScore): string {
   const g = s.range;
   const rng = g ? `${signed(g.low)} to ${signed(g.high)}` : "";
   switch (s.verdict) {

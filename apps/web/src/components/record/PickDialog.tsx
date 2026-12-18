@@ -7,13 +7,13 @@ import { useInvalidate } from "../../hooks/queries";
 import { fmtDay } from "../../lib/format";
 
 type Kind = PickInput["kind"];
-const KINDS: { key: Kind; label: string }[] = [
+export const KINDS: { key: Kind; label: string }[] = [
   { key: "prop", label: "Player prop" },
   { key: "moneyline", label: "Moneyline" },
   { key: "spread", label: "Spread" },
   { key: "total", label: "Game total" },
 ];
-const RESULTS: { key: Outcome | ""; label: string }[] = [
+export const RESULTS: { key: Outcome | ""; label: string }[] = [
   { key: "", label: "Let Flow grade it" },
   { key: "win", label: "Won" },
   { key: "loss", label: "Lost" },
@@ -21,26 +21,8 @@ const RESULTS: { key: Outcome | ""; label: string }[] = [
   { key: "void", label: "Void (refunded)" },
 ];
 
-/**
- * Log a bet you placed (any day, any market), or fix one already logged.
- * Flow finds the game and player itself and grades it after the game unless you set the result.
- */
-export function PickDialog({
-  meta,
-  pick,
-  onClose,
-  onDone,
-}: {
-  meta: Meta;
-  /** editing this pick; absent = logging a new one */
-  pick?: PickView;
-  onClose: () => void;
-  onDone: (msg: string) => void;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
+/** The pick form's state and its save/remove calls, shared by the desktop dialog and the phone sheet. */
+export function usePickForm(meta: Meta, pick: PickView | undefined, onDone: (msg: string) => void) {
   const inv = useInvalidate();
   const [date, setDate] = useState(meta.today);
   const [league, setLeague] = useState("NBA");
@@ -100,6 +82,83 @@ export function PickDialog({
     setLeague(l);
     setStat(meta.stats[l]?.[0]?.key ?? "points");
   };
+
+  return {
+    date,
+    setDate,
+    league,
+    pickLeague,
+    kind,
+    setKind,
+    subject,
+    setSubject,
+    stats,
+    stat,
+    setStat,
+    side,
+    setSide,
+    line,
+    setLine,
+    odds,
+    setOdds,
+    outcome,
+    setOutcome,
+    k,
+    needsLine,
+    yesNo,
+    lineOk,
+    save,
+    remove,
+  };
+}
+
+/**
+ * Log a bet you placed (any day, any market), or fix one already logged.
+ * Flow finds the game and player itself and grades it after the game unless you set the result.
+ */
+export function PickDialog({
+  meta,
+  pick,
+  onClose,
+  onDone,
+}: {
+  meta: Meta;
+  /** editing this pick; absent = logging a new one */
+  pick?: PickView;
+  onClose: () => void;
+  onDone: (msg: string) => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    ref.current?.showModal();
+  }, []);
+  const {
+    date,
+    setDate,
+    league,
+    pickLeague,
+    kind,
+    setKind,
+    subject,
+    setSubject,
+    stats,
+    stat,
+    setStat,
+    side,
+    setSide,
+    line,
+    setLine,
+    odds,
+    setOdds,
+    outcome,
+    setOutcome,
+    k,
+    needsLine,
+    yesNo,
+    lineOk,
+    save,
+    remove,
+  } = usePickForm(meta, pick, onDone);
 
   return (
     <dialog ref={ref} className="dlg" onClose={onClose} onCancel={onClose}>

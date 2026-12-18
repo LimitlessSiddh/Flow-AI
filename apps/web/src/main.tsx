@@ -8,6 +8,12 @@ import "./styles/page-head.css";
 import "./styles/search.css";
 import "./styles/starred.css";
 import "./styles/scorecard.css";
+import "./mobile/phone.css";
+import "./mobile/pages/board.css";
+import "./mobile/pages/play.css";
+import "./mobile/pages/starred.css";
+import "./mobile/pages/record.css";
+import "./mobile/pages/scorecard.css";
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: true } } });
 

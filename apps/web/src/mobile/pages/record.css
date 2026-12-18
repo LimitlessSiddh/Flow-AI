@@ -1,0 +1,519 @@
+/* My record on iPhone. Shell pieces (titles, segmented, chips, groups, sheets) come from phone.css. */
+
+.m-rgap {
+  margin-top: 12px;
+}
+.m-rtrunc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.m-rskel {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+.m-rskel i {
+  display: block;
+  height: 96px;
+  border-radius: 12px;
+  background: var(--m-fill);
+  animation: m-rpulse 1.4s ease-in-out infinite;
+}
+@keyframes m-rpulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+/* range and league chips under the segmented control */
+.m-rec-chips {
+  margin-top: 12px;
+}
+.m-chip-gap {
+  flex: none;
+  width: 1px;
+  margin: 8px 4px;
+  background: var(--line-2);
+}
+
+/* notes: how much to trust the sample, and bets that need a hand */
+.m-rec-notes {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+.m-rec-note {
+  margin: 0;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--fg-2);
+}
+.m-rec-note .m-i {
+  margin-top: 1.5px;
+  color: var(--muted);
+}
+.m-rec-note b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.m-rec-note.watch .m-i,
+.m-rec-note.watch b {
+  color: var(--watch);
+}
+
+/* the four headline numbers: one graphite plate, hairline-split 2 x 2 */
+.m-rec-stats {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 14px;
+  background: var(--m-fill);
+  overflow: hidden;
+}
+.m-rec-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 14px 16px 16px;
+}
+/* record full width, then win rate | profit, then beat the close full width */
+.m-rec-stat.lead,
+.m-rec-stat:nth-child(4) {
+  grid-column: 1 / -1;
+}
+.m-rec-stat:nth-child(2) {
+  border-right: 0.5px solid var(--line-2);
+}
+.m-rec-stat + .m-rec-stat {
+  border-top: 0.5px solid var(--line-2);
+}
+.m-rec-stat.lead .big {
+  font-size: 34px;
+  line-height: 42px;
+}
+.m-rec-stat .big.long {
+  font-size: 21px;
+}
+.m-rec-stat:nth-child(4) .sub,
+.m-rec-stat.lead .sub {
+  min-height: 0;
+}
+.m-rec-stat .lbl {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-rec-stat .big {
+  font-family: var(--f-brand);
+  font-size: 26px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.m-rec-stat .sub {
+  font-size: 13px;
+  line-height: 17px;
+  color: var(--fg-2);
+  min-height: 34px; /* two lines, so all four plates line up */
+  text-wrap: pretty;
+}
+.m-rec-stat .pos {
+  color: var(--pos);
+}
+.m-rec-stat .neg {
+  color: var(--neg);
+}
+
+/* chart sections */
+.m-rc .m-note {
+  margin-top: 4px;
+}
+.m-rc-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.m-rc-total {
+  font-family: var(--f-brand);
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.m-rc-total.pos,
+.m-rc-day .pos,
+.m-split-r .pos,
+.m-bday-h .pos {
+  color: var(--pos);
+}
+.m-rc-total.neg,
+.m-rc-day .neg,
+.m-split-r .neg,
+.m-bday-h .neg {
+  color: var(--neg);
+}
+.m-rc-legend {
+  display: flex;
+  gap: 18px;
+  margin: 14px 0 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.m-rc-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.m-rc-legend .bar {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.m-rc-legend .tick {
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
+  background: var(--fg);
+}
+
+/* hit rows: label, bar with a tick, "14 of 17 · 82%" */
+.m-rc-hits {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  column-gap: 12px;
+}
+.m-rc-hit {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid; /* every row shares one set of columns, so bars line up */
+  align-items: center;
+  min-height: 44px;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border-radius: 10px;
+  text-align: left;
+  font-size: 14px;
+}
+.m-rc-hit:disabled {
+  opacity: 1 !important;
+}
+.m-rc-hit[aria-pressed="true"] {
+  background: var(--m-fill);
+}
+.m-rc-hit .l {
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.m-rc-hit .n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.m-rc-hit:disabled .n {
+  color: var(--muted);
+}
+.m-rc-hit .track {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--m-fill-2);
+}
+.m-rc-hit .bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 4px;
+  background: var(--accent);
+}
+.m-rc-hit .tick {
+  position: absolute;
+  top: -4px;
+  width: 2px;
+  height: 16px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--fg);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.m-rc-tip {
+  margin: 8px 0 0;
+  min-height: 44px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--m-fill);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.m-rc-tip.on {
+  color: var(--fg-2);
+}
+.m-rc-tip b {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+/* profit by day: bars around a zero line, tap a day */
+.m-pbd {
+  position: relative;
+  height: 148px;
+  margin-top: 14px;
+  display: flex;
+  gap: 2px;
+}
+.m-pbd::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--zero);
+  border-top: 1px solid var(--line-2);
+}
+.m-pbd-col {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-radius: 4px;
+}
+.m-pbd-col[aria-pressed="true"] {
+  background: var(--m-fill);
+}
+.m-pbd-col i {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+}
+.m-pbd-col i.pos {
+  bottom: calc(100% - var(--zero));
+  background: var(--pos);
+  border-radius: 3px 3px 0 0;
+}
+.m-pbd-col i.neg {
+  top: var(--zero);
+  background: var(--neg);
+  border-radius: 0 0 3px 3px;
+}
+.m-pbd-x {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.m-rc-day {
+  margin-top: 10px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--m-fill);
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 14px;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+.m-rc-day .d {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.m-rc-day.on .d {
+  color: var(--fg);
+  font-weight: 500;
+}
+.m-rc-day .rec {
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.m-rc-day b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* split and bet rows: label + small facts left, record and money right */
+.m-split,
+.m-bet {
+  min-height: 60px;
+}
+.m-split-r {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 15px;
+  line-height: 20px;
+}
+.m-split-r b {
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.m-split-r b + span {
+  font-size: 13px;
+  line-height: 18px;
+}
+.m-split-r .na {
+  color: var(--muted);
+}
+.m-split-r b.wait {
+  color: var(--muted);
+  font-weight: 500;
+}
+.m-split-r .by {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 13px;
+}
+.m-wait {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.m-wait .m-i {
+  width: 13px;
+  height: 13px;
+}
+.m-split .m-cell-l > span,
+.m-bet .m-cell-l > span {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+/* your bets by day */
+.m-bets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 4px;
+}
+.m-bday-h {
+  width: 100%;
+  min-height: 48px;
+  display: grid;
+  grid-template-columns: 17px minmax(0, 1fr) auto 76px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 2px;
+  text-align: left;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.m-bday-h .chev {
+  color: var(--muted);
+  transition: transform 0.25s var(--m-ease);
+}
+.m-bday.open .m-bday-h .chev {
+  transform: rotate(90deg);
+}
+.m-bday-h .d {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.m-bday-h .rec {
+  color: var(--fg-2);
+  white-space: nowrap;
+}
+.m-bday-h b {
+  text-align: right;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.m-bday-h b.na {
+  color: var(--muted);
+  font-weight: 500;
+}
+.m-bday .m-group {
+  margin-bottom: 8px;
+}
+
+/* the pick form */
+.m-pf {
+  padding-bottom: calc(var(--m-bottom) + 8px);
+}
+.m-pf-what {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  font-size: 17px;
+}
+.m-pf-what span {
+  font-size: 15px;
+  color: var(--muted);
+}
+.m-fld {
+  cursor: text;
+}
+.m-fld .m-cell-l {
+  flex: none;
+  max-width: 50%;
+}
+.m-fld input,
+.m-fld select {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: -10px 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 17px; /* 16 or more, or iOS zooms in on focus */
+  text-align: right;
+  text-align-last: right;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.m-fld input::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+.m-fld input[type="date"] {
+  color-scheme: inherit;
+}
+.m-fld select {
+  color: var(--accent);
+  cursor: pointer;
+}
+.m-pf .m-err {
+  margin-top: 12px;
+}
+.m-pf-foot {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+.m-big.m-rdanger {
+  color: var(--neg) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-rskel i {
+    animation: none;
+  }
+  .m-bday-h .chev {
+    transition: none;
+  }
+}
