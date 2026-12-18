@@ -6,6 +6,7 @@ import {
   games as gamesT,
   gte,
   inArray,
+  isNotNull,
   lte,
   picks as picksT,
   desc,
@@ -132,6 +133,7 @@ function storedCredits(db: Db): number | null {
   const scan = db
     .select({ n: scans.oddsCreditsRemaining, at: scans.startedAt })
     .from(scans)
+    .where(isNotNull(scans.oddsCreditsRemaining)) // a failed scan saves no count; skip it
     .orderBy(desc(scans.startedAt))
     .limit(1)
     .get();

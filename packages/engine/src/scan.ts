@@ -105,6 +105,12 @@ export const PRICE_SHOW_STATS: StatKey[] = ["anytimeTd"];
 
 type Step = (text: string, level?: "info" | "warn" | "error") => void;
 
+/**
+ * Why a scan fails when no league's schedule loads (usually no internet yet, e.g. right after the Mac wakes).
+ * Such a scan saves nothing and spends no odds credits, so the catch-up job may safely try again.
+ */
+export const NO_SCHEDULES = "No schedules loaded (no internet?)";
+
 export async function runScan(
   db: Db,
   cfg: Config,
@@ -135,6 +141,7 @@ export async function runScan(
       : Promise.resolve([]);
     // 1. Slate
     const slate: Game[] = [];
+    let failedLeagues = 0;
     for (const lg of leagues) {
       try {
         const g = await deps.sources[lg].games(date);
@@ -142,8 +149,11 @@ export async function runScan(
         step(`${lg}: ${g.length} game${g.length === 1 ? "" : "s"}`);
       } catch (e) {
         step(`${lg}: couldn't load the schedule (${msg(e)})`, "warn");
+        failedLeagues++;
       }
     }
+    // Every schedule failed: stop before anything is saved, so an offline scan can't leave an empty board.
+    if (leagues.length && failedLeagues === leagues.length) throw new Error(NO_SCHEDULES);
     for (const g of slate) {
       const row = {
         ...g,
