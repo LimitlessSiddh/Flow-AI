@@ -11,6 +11,8 @@ import {
   tier,
   valueLabel,
   watchReasons,
+  priceWatchReasons,
+  isSavedPriceReason,
 } from "./score.js";
 import type { GameValue } from "./types.js";
 
@@ -122,10 +124,32 @@ describe("value", () => {
 });
 
 describe("watchReasons", () => {
-  it("flags thin data, stale prices and no sources", () => {
+  it("flags thin data and no sources", () => {
     const f = summarizeForm(log([30, 31, 29, 28]), 26.5);
-    const r = watchReasons({ form: f, priceAgeMinutes: 300, sourceCount: 0 });
-    expect(r).toHaveLength(3);
+    const r = watchReasons({ form: f, sourceCount: 0 });
+    expect(r).toHaveLength(2);
+  });
+});
+
+describe("priceWatchReasons", () => {
+  it("flags a stale price only before the game starts", () => {
+    expect(priceWatchReasons({ odds: -110, priceAgeMinutes: 300, started: false })[0]).toContain(
+      "5 hours old",
+    );
+    expect(priceWatchReasons({ odds: -110, priceAgeMinutes: 300, started: true })).toEqual([]);
+    expect(priceWatchReasons({ odds: -110, priceAgeMinutes: 179, started: false })).toEqual([]);
+  });
+  it("never flags a missing price", () => {
+    expect(priceWatchReasons({ odds: null, priceAgeMinutes: null, started: false })).toEqual([]);
+  });
+  it("recognises the price notes older scans saved", () => {
+    for (const r of [
+      "No price found for this market yet. Add your Betway price.",
+      "The price is 5 hours old. Check it before betting.",
+      "Priced -400, so it needs to hit 80% just to break even.",
+    ])
+      expect(isSavedPriceReason(r)).toBe(true);
+    expect(isSavedPriceReason("No news source confirmed the context yet.")).toBe(false);
   });
 });
 

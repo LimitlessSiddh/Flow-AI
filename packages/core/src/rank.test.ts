@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boardRank, estimatedLineChance, historyChance, pickLeaks } from "./rank.js";
 import { parlayResult } from "./record.js";
-import { watchReasons } from "./score.js";
+import { priceWatchReasons } from "./score.js";
 
 const play = { signal: 70, odds: -200, lineSource: "book" as const, kind: "prop", side: "Over" };
 
@@ -49,15 +49,10 @@ describe("pickLeaks", () => {
 });
 
 describe("heavy favorite Watch note", () => {
-  const form = {
-    windows: [],
-    season: { games: 20, avg: 0, rate: 0.5, sd: 1 },
-    streak: 0,
-    playedRecent: 10,
-  };
   it("flags -300 or shorter, and only that", () => {
-    expect(watchReasons({ form, sourceCount: 1, odds: -300 })[0]).toContain("75%");
-    expect(watchReasons({ form, sourceCount: 1, odds: -299 })).toEqual([]);
+    const at = (odds: number) => priceWatchReasons({ odds, priceAgeMinutes: 0, started: false });
+    expect(at(-300)[0]).toContain("75%");
+    expect(at(-299)).toEqual([]);
   });
 });
 

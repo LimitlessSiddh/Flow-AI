@@ -4,7 +4,6 @@ import { eq, games as gamesT, plays as playsT, type Db } from "@flow/db";
 import { propEvidence, score, toPlayRow, type Market } from "./analyze.js";
 import type { Config } from "./config.js";
 import { refreshFlags, type ScanDeps } from "./scan.js";
-import { MANUAL_BOOK } from "./ids.js";
 import { setManualPrice } from "./board.js";
 
 export interface ManualPlayInput {
@@ -72,7 +71,7 @@ export async function addManualPlay(db: Db, cfg: Config, deps: ScanDeps, input: 
     const row = toPlayRow(m, ev, s, null, "manual");
     db.insert(playsT).values(row).onConflictDoUpdate({ target: playsT.id, set: row }).run();
     setManualPrice(db, row.id!, input.odds, input.line);
-    refreshFlags(db, input.date, [MANUAL_BOOK, ...cfg.bookmakers]);
+    refreshFlags(db, input.date);
     return row.id!;
   }
   throw new ManualPlayError(

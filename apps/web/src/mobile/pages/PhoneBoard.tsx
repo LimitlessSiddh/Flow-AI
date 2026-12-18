@@ -10,7 +10,9 @@ import {
   DEFAULT_FILTERS,
   filterPlays,
   pickGame,
-  upgradeSavedFilters,
+  savedFiltersFor,
+  filtersToSave,
+  localDay,
   type FilterState,
 } from "../../lib/filters";
 import { fmtDay } from "../../lib/format";
@@ -29,15 +31,11 @@ const PAGE = 60; // rows drawn at first; more as you reach the end (a full board
 /** The Board on a phone: day and scan up top, search, the games strip, then one column of plays. */
 export function PhoneBoard(p: PageProps) {
   const { board, date, today, past, tz, fmt } = p;
-  const [f, setF] = useState<FilterState>(() => ({
-    ...DEFAULT_FILTERS,
-    ...upgradeSavedFilters(load("flow-filters", {})),
-    game: "all",
-  }));
+  const [f, setF] = useState<FilterState>(() => savedFiltersFor(load("flow-filters", {}), localDay()));
   const setFilters = (x: Partial<FilterState>) =>
     setF((cur) => {
       const next = { ...cur, ...x };
-      save("flow-filters", { ...next, game: "all", sortV: 2 }); // shared with the desktop
+      save("flow-filters", filtersToSave(next, localDay())); // shared by the desktop and the phone
       return next;
     });
   const [sheet, setSheet] = useState<"filters" | "date" | "more" | null>(null);

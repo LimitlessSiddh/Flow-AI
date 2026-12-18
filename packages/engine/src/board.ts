@@ -4,6 +4,8 @@ import {
   boardRank,
   flowEstimate,
   impliedFromAmerican,
+  isSavedPriceReason,
+  priceWatchReasons,
   profitUnits,
   STAKE_DOLLARS,
   STAR_STAGES,
@@ -46,13 +48,28 @@ import {
 import { marketLabel } from "./analyze.js";
 import { MANUAL_BOOK } from "./ids.js";
 import { ratingFor, ratingRuleStatus } from "./ratings.js";
-import { pickPrice } from "./prices.js";
+import { minutesOld, pickPrice } from "./prices.js";
 
 export interface BoardOptions {
   bookOrder: string[];
   preferredBook: string;
   /** false when RATING_RULE=off, so no play is badged as beating it */
   ratingRule?: boolean;
+  /** the time price warnings (old price) are judged at; defaults to now */
+  now?: Date;
+}
+
+/** The play's saved evidence notes, plus price notes worked out from the price it shows right now. */
+function watchFor(p: PlayRow, pr: PriceRow | null, startTime: string | undefined, now: Date): string[] {
+  const started = startTime != null && Date.parse(startTime) <= now.getTime();
+  return [
+    ...p.watch.filter((r) => !isSavedPriceReason(r)),
+    ...priceWatchReasons({
+      odds: pr?.odds ?? null,
+      priceAgeMinutes: pr ? minutesOld(pr.retrievedAt, now) : null,
+      started,
+    }),
+  ];
 }
 
 function unitFor(p: PlayRow): string {
@@ -81,6 +98,7 @@ function summarize(
   result: { won: boolean | null; push: boolean; value: number | null } | undefined,
   pick: PickRow | undefined,
   o: BoardOptions,
+  startTime: string | undefined,
   streakPass: string | null = null,
 ): PlaySummary {
   const pr = pickPrice(prices, o.bookOrder);
@@ -123,7 +141,7 @@ function summarize(
     }),
     price: pr ? toPrice(pr, o.preferredBook) : null,
     isPreferredBook: pr?.book === MANUAL_BOOK,
-    watch: p.watch,
+    watch: watchFor(p, pr, startTime, o.now ?? new Date()),
     streak: p.streak,
     streakPass,
     log: p.log,
@@ -159,6 +177,13 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
   const priceRows = ids.length ? db.select().from(pricesT).where(inArray(pricesT.playId, ids)).all() : [];
   const states = ids.length ? db.select().from(userState).where(inArray(userState.playId, ids)).all() : [];
   const res = ids.length ? db.select().from(resultsT).where(inArray(resultsT.playId, ids)).all() : [];
+  const gameRows = db
+    .select()
+    .from(gamesT)
+    .where(eq(gamesT.date, date))
+    .orderBy(asc(gamesT.startTime), asc(gamesT.id))
+    .all();
+  const starts = new Map(gameRows.map((g) => [g.id, g.startTime]));
   const myPicks = db.select().from(picksT).where(eq(picksT.date, date)).all();
   const plays = playRows.map((p) =>
     summarize(
@@ -168,15 +193,10 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
       res.find((r) => r.playId === p.id),
       myPicks.find((k) => k.playId === p.id),
       o,
+      starts.get(p.gameId),
       streakPassFor(db, p, o),
     ),
   );
-  const gameRows = db
-    .select()
-    .from(gamesT)
-    .where(eq(gamesT.date, date))
-    .orderBy(asc(gamesT.startTime), asc(gamesT.id))
-    .all();
   const games: BoardGame[] = gameRows.map((g) => ({
     id: g.id,
     league: g.league,
@@ -237,7 +257,8 @@ export function getPlay(db: Db, id: string, o: BoardOptions): PlayDetail | null 
   const state = db.select().from(userState).where(eq(userState.playId, id)).get();
   const result = db.select().from(resultsT).where(eq(resultsT.playId, id)).get();
   const pick = db.select().from(picksT).where(eq(picksT.playId, id)).get();
-  const base = summarize(p, prices, state, result, pick, o, streakPassFor(db, p, o));
+  const start = db.select({ t: gamesT.startTime }).from(gamesT).where(eq(gamesT.id, p.gameId)).get()?.t;
+  const base = summarize(p, prices, state, result, pick, o, start, streakPassFor(db, p, o));
   const rank = (b: string) =>
     b === MANUAL_BOOK ? -1 : o.bookOrder.indexOf(b) >= 0 ? o.bookOrder.indexOf(b) : 100;
   return {

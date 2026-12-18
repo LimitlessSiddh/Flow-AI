@@ -537,7 +537,7 @@ describe("hit 4 straight beats the rating rule", () => {
     // at 30.5 his last game (32) clears but the one before (30) doesn't: 1 straight
     await rescorePropAtLine(db, deps(), over.id, 30.5);
     const { refreshFlags } = await import("./scan.js");
-    refreshFlags(db, DATE, o.bookOrder);
+    refreshFlags(db, DATE);
     const after = getPlay(db, over.id, o)!;
     expect(after.streak).toBeLessThan(4);
     expect(after.streakPass).toBeNull();

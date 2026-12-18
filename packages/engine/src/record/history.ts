@@ -10,7 +10,7 @@ import { getBoard, type BoardOptions } from "../board.js";
  * Returns how many plays were written.
  */
 export function snapshotDate(db: Db, date: string, o: BoardOptions, now = new Date()): number {
-  const board = getBoard(db, date, o);
+  const board = getBoard(db, date, { ...o, now });
   const games = new Map(board.games.map((g) => [g.id, g]));
   const notStarted = (gameId: string) => {
     const g = games.get(gameId);
