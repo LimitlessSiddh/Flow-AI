@@ -1,5 +1,14 @@
-import { MODEL_VERSION } from "@flow/core";
-import { and, eq, playHistory, plays as playsT, type Db, type NewHistory } from "@flow/db";
+import { MODEL_VERSION, shopPrice } from "@flow/core";
+import {
+  and,
+  eq,
+  playHistory,
+  plays as playsT,
+  prices as pricesT,
+  type Db,
+  type NewHistory,
+  type PriceRow,
+} from "@flow/db";
 import { getBoard, type BoardOptions } from "../board.js";
 
 /**
@@ -24,6 +33,14 @@ export function snapshotDate(db: Db, date: string, o: BoardOptions, now = new Da
       .all()
       .map((r) => [r.id, r]),
   );
+  const prices = new Map<string, PriceRow[]>();
+  for (const r of db
+    .select({ price: pricesT })
+    .from(pricesT)
+    .innerJoin(playsT, eq(playsT.id, pricesT.playId))
+    .where(eq(playsT.date, date))
+    .all())
+    prices.set(r.price.playId, [...(prices.get(r.price.playId) ?? []), r.price]);
   const at = now.toISOString();
   let written = 0;
   db.transaction((tx) => {
@@ -31,6 +48,13 @@ export function snapshotDate(db: Db, date: string, o: BoardOptions, now = new Da
     for (const p of board.plays) {
       if (!notStarted(p.gameId)) continue;
       seen.add(p.id);
+      const used = p.price;
+      const shop = used
+        ? shopPrice(
+            used,
+            (prices.get(p.id) ?? []).filter((r) => r.line === used.line),
+          )
+        : null;
       const row: NewHistory = {
         playId: p.id,
         date: p.date,
@@ -54,6 +78,10 @@ export function snapshotDate(db: Db, date: string, o: BoardOptions, now = new Da
         book: p.price?.book ?? null,
         bookTitle: p.price?.bookTitle ?? null,
         priceOrigin: p.price?.origin ?? null,
+        bestOdds: shop?.best.odds ?? null,
+        bestBook: shop?.best.bookTitle ?? null,
+        othersImplied: shop?.othersImplied ?? null,
+        bookCount: shop?.books ?? null,
         quality: p.quality,
         watchCount: p.watch.length,
         origin: p.origin,

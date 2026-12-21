@@ -2,6 +2,7 @@ import {
   estimatedLineChance,
   estimateLine,
   LINE_RULES,
+  logLoss,
   mean,
   MIN_ROLE_MINUTES,
   modelProbability,
@@ -181,16 +182,6 @@ export const groupBy = <T>(xs: T[], key: (x: T) => string): Map<string, T[]> => 
   }
   return m;
 };
-
-/** Average log loss: how far off the chances were, with confident misses costing most. Lower is better. */
-export function logLoss(rows: { chance: number; won: boolean }[]): number {
-  let s = 0;
-  for (const r of rows) {
-    const p = Math.min(0.99, Math.max(0.01, r.chance));
-    s -= Math.log(r.won ? p : 1 - p);
-  }
-  return s / rows.length;
-}
 
 /** Fewer earlier samples than this and a group isn't checked yet. */
 const MIN_TRAIN = 150;

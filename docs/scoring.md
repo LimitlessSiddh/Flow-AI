@@ -54,8 +54,17 @@ hit rates are left out because they didn't predict better on unseen games. `pnpm
 from box scores, predicts each past week using only earlier weeks, and prints whether the new weights are better.
 It never changes the model itself. Priced plays don't use this chance: the price still predicts better.
 
-Real prop prices are spread over the month: each scan spends (credits left − 20) ÷ (days to reset × 2 scans a
-day), one game at a time, alternating leagues.
+## Odds credits
+
+The free Odds API plan has 500 credits a month. A morning scan costs 9 for game lines in three leagues, plus 1 or
+more per game for real prop prices.
+
+- **Mornings come first.** Flow holds back `ODDS_MIN_CREDITS` (20) plus 9 credits for every day left after today.
+  Rescans, prop prices and closing prices can't spend those.
+- **Props get an even share.** Each scan may spend (credits left − held) ÷ days left, one game at a time,
+  alternating leagues.
+- **Rescans.** With credits to spare, a rescan buys fresh game lines. Otherwise it takes free ESPN lines and keeps
+  the prices bought earlier that day. Old prices still get the 3-hour Watch note.
 
 ## Players who aren't playing
 

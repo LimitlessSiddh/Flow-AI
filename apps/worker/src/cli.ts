@@ -5,11 +5,15 @@ import {
   defaultDeps,
   describeCheck,
   describePropFit,
+  describeReportCard,
   describeReview,
   fitProps,
   loadSeasons,
   propSamples,
   modelReview,
+  reportCard,
+  reportCardBanner,
+  runReportCard,
   needsCatchUpScan,
   NO_SCHEDULES,
   runDailyCheck,
@@ -51,6 +55,9 @@ const HELP = `Flow worker
   pnpm review [--from YYYY-MM-DD] [YYYY-MM-DD]
       Weekly model review: your picks by price and Signal, Flow's board by Signal and Best-first rank, whether
       Flow's chances are honest, and the best-fitting form weight. Read-only.
+  pnpm report-card [YYYY-MM-DD]
+      How Flow's plays did that day and week (default: yesterday), each model version, shopping for price, and
+      alarms. Read-only. The Mac runs it once a day after grading and shows one banner.
   pnpm fit-props [--from YYYY-MM-DD]
       Re-learn the prop chance from this season's box scores and check it on games it never saw (default: the last
       4 weeks). Prints the result; it never changes the model.
@@ -102,6 +109,7 @@ async function main() {
       "daily-check",
       "review",
       "fit-props",
+      "report-card",
     ].includes(cmd ?? "")
   ) {
     console.log(HELP);
@@ -134,7 +142,11 @@ async function main() {
       );
     const line = describeGradeRun(r.summary);
     console.log(`${stamp()}  ${line}`);
-    if (scheduled && r.summary.graded.history + r.summary.graded.picks > 0) notify("Flow", line);
+    const card = scheduled ? runReportCard(db, cfg.timezone) : null;
+    if (card) {
+      console.log(describeReportCard(card));
+      notify(card.alarms.length ? "Flow model alarm" : "Flow report card", reportCardBanner(card));
+    } else if (scheduled && r.summary.graded.history + r.summary.graded.picks > 0) notify("Flow", line);
     if (r.status === "partial") process.exitCode = 1;
     return;
   }
@@ -236,6 +248,11 @@ async function main() {
     const from = rest.includes("--from") && fromArg && isIsoDate(fromArg) ? fromArg : null;
     const to = rest.filter((x) => x !== from).find(isIsoDate) ?? today;
     console.log(describeReview(modelReview(db, { from, to })));
+    return;
+  }
+
+  if (cmd === "report-card") {
+    console.log(describeReportCard(reportCard(db, date ?? addDays(today, -1))));
     return;
   }
 

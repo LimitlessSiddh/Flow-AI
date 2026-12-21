@@ -21,7 +21,7 @@ import { randomUUID } from "node:crypto";
 import type { Config } from "../config.js";
 import type { ScanDeps } from "../scan.js";
 import { settleDate } from "../settle.js";
-import { captureCloses } from "./close.js";
+import { captureCloses, type CloseConfig } from "./close.js";
 import { UNGRADED_AFTER_HOURS } from "./report.js";
 
 /** Each grading run looks back this far for plays that still have no result (late stats, postponed games). */
@@ -213,7 +213,7 @@ export async function gradeOpenPlays(
  */
 export async function closeSoonGames(
   db: Db,
-  cfg: Pick<Config, "bookmakers" | "oddsMinCredits">,
+  cfg: CloseConfig,
   deps: Pick<ScanDeps, "espnLines" | "odds" | "now">,
   trigger: JobTrigger,
 ): Promise<{ games: number; updated: number; skipped?: boolean }> {

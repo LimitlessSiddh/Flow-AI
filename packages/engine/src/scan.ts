@@ -1,7 +1,6 @@
 import {
   beatsPrice,
   betValue,
-  daysUntilReset,
   evidenceQuality,
   formatOdds,
   impliedFromAmerican,
@@ -48,6 +47,7 @@ import {
   type NewPlay,
 } from "@flow/db";
 import { randomUUID } from "node:crypto";
+import { creditMonth, creditsLeft, lastSeenCredits, mayBuyGameLines } from "./credits.js";
 import {
   marketLabel,
   missedInARow,
@@ -168,13 +168,21 @@ export async function runScan(
 
     // 2. Prices
     const quotes: Quote[] = [];
+    const odds = deps.odds;
+    const buy = !!odds && mayBuyGameLines(db, cfg, deps.now(), new Set(upcoming.map((g) => g.league)).size);
+    // What earlier scans today paid for. A rescan reuses it wherever it doesn't buy a fresh price.
+    const earlier = savedQuotes(db, date, upcoming);
+    if (odds && !buy)
+      step(
+        "Kept the remaining Odds API credits for the month's morning scans, so this rescan reuses today's prices",
+      );
     for (const lg of leagues) {
       const lgGames = upcoming.filter((g) => g.league === lg);
       if (!lgGames.length) continue;
       let gotLines = false;
-      if (deps.odds) {
+      if (odds && buy) {
         try {
-          const q = await deps.odds.gameLines(lg, lgGames);
+          const q = await odds.gameLines(lg, lgGames);
           quotes.push(...q);
           gotLines = q.length > 0;
           step(`${lg}: ${q.length} game-line prices from The Odds API`);
@@ -208,15 +216,25 @@ export async function runScan(
           step(`${lg}: ESPN odds failed (${msg(e)})`, "warn");
         }
       }
+      // after ESPN's, so a fresh price from the same book wins
+      if (!buy)
+        quotes.push(...earlier.filter((q) => q.kind !== "prop" && lgGames.some((g) => g.id === q.gameId)));
     }
-    if (deps.odds) {
+    const repriced = new Set<string>();
+    if (odds) {
       try {
-        quotes.push(...(await propQuotes(deps.odds, upcoming, cfg, date, step, drops)));
+        const left = buy ? creditsLeft(db, odds) : lastSeenCredits(db);
+        const budget =
+          left == null ? 0 : propCreditBudget({ ...creditMonth(cfg, deps.now()), remaining: left });
+        if (left != null)
+          quotes.push(...(await propQuotes(odds, upcoming, cfg, { left, budget }, step, drops, repriced)));
       } catch (e) {
+        repriced.clear();
         step(`Player props failed (${msg(e)})`, "warn");
       }
     }
-    if (!deps.odds)
+    quotes.push(...earlier.filter((q) => q.kind === "prop" && !repriced.has(q.gameId)));
+    if (!odds)
       step(
         "No ODDS_API_KEY set, so there are no player props. Add a free key, or add plays by hand.",
         "warn",
@@ -421,18 +439,12 @@ async function propQuotes(
   odds: OddsApi,
   games: Game[],
   cfg: Config,
-  date: string,
+  { left, budget }: { left: number; budget: number },
   step: Step,
-  drops: Drop[] = [],
+  drops: Drop[],
+  /** filled with the games this call bought prices for */
+  repriced: Set<string>,
 ): Promise<Quote[]> {
-  const left = odds.credits.remaining;
-  if (left == null) return [];
-  const budget = propCreditBudget({
-    remaining: left,
-    daysLeft: daysUntilReset(date, cfg.oddsResetDay),
-    scansPerDay: cfg.oddsScansPerDay,
-    reserve: cfg.oddsMinCredits,
-  });
   if (budget <= 0) {
     step(`Odds API credits are low (${left} left), so real prop prices were skipped this scan.`, "warn");
     return [];
@@ -477,6 +489,7 @@ async function propQuotes(
     const q = await odds.props(lg, ev.id, g, DEFAULT_PROP_STATS[lg]);
     lastCost = Math.max(lastCost, before - (odds.credits.remaining ?? before));
     out.push(...q);
+    repriced.add(g.id);
     const c = counts.get(lg) ?? { games: 0, prices: 0 };
     counts.set(lg, { games: c.games + 1, prices: c.prices + q.length });
   }
@@ -487,6 +500,37 @@ async function propQuotes(
     `Spent ${spent} of this scan's ${budget}-credit share on props (${odds.credits.remaining ?? "?"} left this month)`,
   );
   return out;
+}
+
+/** Sportsbook prices already saved for these games, as quotes with the time they were read. */
+function savedQuotes(db: Db, date: string, games: Game[]): Quote[] {
+  if (!games.length) return [];
+  return db
+    .select({ play: playsT, price: pricesT })
+    .from(pricesT)
+    .innerJoin(playsT, eq(playsT.id, pricesT.playId))
+    .where(
+      and(
+        eq(playsT.date, date),
+        eq(pricesT.origin, "api"),
+        inArray(
+          playsT.gameId,
+          games.map((g) => g.id),
+        ),
+      ),
+    )
+    .all()
+    .map(({ play, price }) => ({
+      book: price.book,
+      bookTitle: price.bookTitle,
+      gameId: play.gameId,
+      kind: play.kind as Quote["kind"],
+      side: play.side,
+      line: price.line,
+      odds: price.odds,
+      retrievedAt: price.retrievedAt,
+      ...(play.kind === "prop" ? { player: play.subject, stat: play.stat as StatKey } : {}),
+    }));
 }
 
 /** A priced long-shot prop (anytime TD) whose best price, at your highest-ranked book, is beaten by Flow's chance. */

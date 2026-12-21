@@ -26,6 +26,34 @@ export function formatOdds(odds: number, format: OddsFormat = "american"): strin
   return odds > 0 ? `+${odds}` : String(odds);
 }
 
+export interface ShopQuote {
+  book: string;
+  bookTitle: string;
+  odds: number;
+}
+
+export interface ShopResult {
+  best: ShopQuote;
+  /** average implied probability at the other books; null when only one book has this line */
+  othersImplied: number | null;
+  books: number;
+}
+
+/**
+ * How a play's price compares with every book offering the same line. `others` leaves out the book the play uses,
+ * so a cheap price there can be measured against what the rest of the market thinks.
+ */
+export function shopPrice(used: ShopQuote, sameLine: ShopQuote[]): ShopResult {
+  const all = [used, ...sameLine.filter((q) => q.book !== used.book)];
+  const best = all.reduce((a, b) => (impliedFromAmerican(b.odds) < impliedFromAmerican(a.odds) ? b : a));
+  const others = all.slice(1).map((q) => impliedFromAmerican(q.odds));
+  return {
+    best,
+    othersImplied: others.length ? others.reduce((s, x) => s + x, 0) / others.length : null,
+    books: all.length,
+  };
+}
+
 /** Parse what a person types: "-115", "+105", "105", "1.87". */
 export function parseOdds(input: string): number | null {
   const s = input.trim().replace(/\s+/g, "");

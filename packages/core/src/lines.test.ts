@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { daysUntilReset, estimateLine, LINE_RULES, propCreditBudget } from "./lines.js";
+import {
+  daysUntilReset,
+  estimateLine,
+  GAME_LINE_CREDITS,
+  heldCredits,
+  LINE_RULES,
+  propCreditBudget,
+} from "./lines.js";
 
 describe("estimateLine", () => {
   it("picks the half point where the season splits closest to 50/50", () => {
@@ -39,10 +46,22 @@ describe("estimateLine", () => {
 });
 
 describe("propCreditBudget", () => {
-  it("spreads what's left over the rest of the month", () => {
-    expect(propCreditBudget({ remaining: 459, daysLeft: 4, scansPerDay: 2, reserve: 20 })).toBe(54);
-    expect(propCreditBudget({ remaining: 500, daysLeft: 30, scansPerDay: 2, reserve: 20 })).toBe(8);
-    expect(propCreditBudget({ remaining: 10, daysLeft: 3, scansPerDay: 2, reserve: 20 })).toBe(0);
+  it("holds back game lines for every morning left, then spreads the rest", () => {
+    // 210 left on Dec 22 with 10 days to go: 20 reserve + 9 mornings x 9 credits are held
+    expect(heldCredits({ daysLeft: 10, leagues: 3, reserve: 20 })).toBe(101);
+    expect(propCreditBudget({ remaining: 201, daysLeft: 10, leagues: 3, reserve: 20 })).toBe(10);
+    expect(propCreditBudget({ remaining: 100, daysLeft: 10, leagues: 3, reserve: 20 })).toBe(0);
+    expect(propCreditBudget({ remaining: 60, daysLeft: 1, leagues: 3, reserve: 20 })).toBe(40);
+  });
+
+  it("lasts a full month of daily scans on the free plan", () => {
+    let left = 500;
+    for (let daysLeft = 31; daysLeft > 0; daysLeft--) {
+      expect(left).toBeGreaterThanOrEqual(3 * GAME_LINE_CREDITS);
+      left -= 3 * GAME_LINE_CREDITS;
+      left -= propCreditBudget({ remaining: left, daysLeft, leagues: 3, reserve: 20 });
+    }
+    expect(left).toBeGreaterThanOrEqual(20);
   });
 
   it("counts days to the reset, including today", () => {
