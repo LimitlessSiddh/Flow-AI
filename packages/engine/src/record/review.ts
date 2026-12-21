@@ -4,6 +4,7 @@ import {
   fitFormWeight,
   historyChance,
   impliedFromAmerican,
+  logLoss,
   MIN_SAMPLES_TO_TUNE,
   recordStats,
   STAKE_DOLLARS,
@@ -11,7 +12,6 @@ import {
   type RecordStats,
 } from "@flow/core";
 import { playHistory, type Db } from "@flow/db";
-import { logLoss } from "../learn/propfit.js";
 import { getRecord, loadPicks } from "./report.js";
 
 /**

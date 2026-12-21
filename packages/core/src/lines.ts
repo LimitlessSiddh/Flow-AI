@@ -99,20 +99,29 @@ export function estimateLine(values: number[], rule: LineRule): number | null {
   return lineVerdict(values, rule).line;
 }
 
-/**
- * How many Odds API credits one scan may spend on player props. The free plan has 500 a month, so Flow spreads
- * what's left over the days left in the month, keeping a small reserve.
- */
-export function propCreditBudget(opts: {
-  remaining: number;
+/** The Odds API charges 3 credits for one league's game lines (moneyline, spread and total). */
+export const GAME_LINE_CREDITS = 3;
+
+interface CreditMonth {
   /** Days left in the credit month, counting today. */
   daysLeft: number;
-  scansPerDay: number;
+  /** Leagues a morning scan buys game lines for. */
+  leagues: number;
+  /** Credits never spent. */
   reserve: number;
-}): number {
-  const spendable = Math.max(0, opts.remaining - opts.reserve);
-  const scansLeft = Math.max(1, opts.daysLeft * Math.max(1, opts.scansPerDay));
-  return Math.floor(spendable / scansLeft);
+}
+
+/**
+ * Credits nothing else may touch: the reserve, plus game lines for one scan on every day left after today. The
+ * free plan has 500 a month, so without this a few extra rescans would leave the last mornings with no prices.
+ */
+export function heldCredits(m: CreditMonth): number {
+  return m.reserve + Math.max(0, m.daysLeft - 1) * m.leagues * GAME_LINE_CREDITS;
+}
+
+/** How many credits one scan may spend on player props: today's even share of what isn't held. */
+export function propCreditBudget(m: CreditMonth & { remaining: number }): number {
+  return Math.floor(Math.max(0, m.remaining - heldCredits(m)) / Math.max(1, m.daysLeft));
 }
 
 /** Days left until the credit month resets on `resetDay` (1 to 28), counting today. */

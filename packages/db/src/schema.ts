@@ -177,6 +177,11 @@ export const playHistory = sqliteTable(
     book: text("book"),
     bookTitle: text("book_title"),
     priceOrigin: text("price_origin"), // api | manual
+    // the same line at every book the scan saw, to test whether shopping for price pays (null before Dec 22 2026)
+    bestOdds: integer("best_odds"),
+    bestBook: text("best_book"),
+    othersImplied: real("others_implied"), // average implied chance at the other books, 0..1
+    bookCount: integer("book_count"),
     quality: integer("quality").notNull(),
     watchCount: integer("watch_count").notNull().default(0),
     origin: text("origin").notNull(), // scan | manual

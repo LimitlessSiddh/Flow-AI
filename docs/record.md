@@ -55,18 +55,34 @@ is built into macOS: free, no server, nothing extra running.
 - **Logs.** `data/logs/grade.log` and `close.log`, trimmed to stay under 1 MB. `pnpm health` shows whether the jobs
   are installed and how the last run went. A Notification Center banner says what got graded.
 - **Odds API credits.** The close job pays only for your own prop picks, at most once per game (the attempt is
-  saved before the call), and never below `ODDS_MIN_CREDITS`. In a fresh process it uses the last credit count
+  saved before the call), and never from credits held for later mornings (see Odds credits in `scoring.md`). In a fresh process it uses the last credit count
   the database saw. Game-line closes come from ESPN, free.
 - **Node upgrades.** The jobs point at the Node binary that ran `pnpm schedule install`. If Node moves,
   `pnpm health` says so; run `pnpm schedule install` again.
+
+## Report card
+
+After each scheduled grading, the Mac checks whether 70% of last night's plays have a result. Once they do, it
+builds one report card for the day (`record/reportCard.ts`), saves it in `job_runs` and shows a banner.
+`pnpm report-card` prints it any time.
+
+- **Results:** yesterday, the last 7 days, the 7 before that, and every model version.
+- **Old against new:** the error of the season-long prop chance and of the formula it replaced, on the same plays.
+- **Shopping for price:** `play_history` keeps the best price on the same line (`best_odds`, `best_book`), the other
+  books' average (`others_implied`) and how many books had it. The card shows what the best price would have returned.
+- **Alarms,** on the live version's last 7 days with 200 or more plays: the new prop chance is clearly worse than the
+  old one, plays win 5 points more or less often than Flow said and luck doesn't explain it, or over 10% of props are
+  void.
+
+An alarm only tells you. Nothing changes the model by itself.
 
 - **Grading** (`packages/engine/src/settle.ts`) uses final scores for team markets and the player's game log for
   props. A player who didn't play is graded `void`, like the books do. If the stats source has no answer, the row
   stays ungraded and the record page flags it after 8 hours so you can check it by hand. A result you set
   yourself is never overwritten.
 - **Closing prices** (`record/close.ts`): game lines come free from ESPN. Prop prices cost Odds API credits, so
-  Flow only fetches them for your prop picks, once per game, in the last 20 minutes, and never below the credit
-  reserve. The close only counts against your price when it's for the same line.
+  Flow only fetches them for your prop picks, once per game, in the last 20 minutes, and never from credits
+  held for later mornings. The close only counts against your price when it's for the same line.
 - **The math** (`packages/core/src/record.ts`) is pure and tested: grading, profit at a flat $10, ROI, closing
   line value, calibration buckets and the form-weight fit.
 

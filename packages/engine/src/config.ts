@@ -7,7 +7,6 @@ export interface Config {
   bookmakers: string[];
   oddsMinCredits: number;
   propEventsPerLeague: number;
-  oddsScansPerDay: number;
   oddsResetDay: number;
   estimatedLines: boolean;
   /** Keep Overs on players under 80 overall and Unders on 80+ players off the board (RATING_RULE=off to turn off). */
@@ -41,7 +40,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .filter(Boolean),
     oddsMinCredits: int(env.ODDS_MIN_CREDITS, 20),
     propEventsPerLeague: int(env.ODDS_PROP_EVENTS, 99),
-    oddsScansPerDay: Math.max(1, int(env.ODDS_SCANS_PER_DAY, 2)),
     oddsResetDay: Math.min(28, Math.max(1, int(env.ODDS_RESET_DAY, 1))),
     estimatedLines: (env.ESTIMATED_LINES ?? "on").toLowerCase() !== "off",
     ratingRule: (env.RATING_RULE ?? "on").toLowerCase() !== "off",

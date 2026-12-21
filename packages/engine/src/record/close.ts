@@ -6,23 +6,23 @@ import {
   games as gamesT,
   gte,
   inArray,
-  isNotNull,
   lte,
   picks as picksT,
-  desc,
   playHistory,
-  scans,
   settings,
   type Db,
   type GameRow,
 } from "@flow/db";
 import type { Config } from "../config.js";
+import { creditsHeld, creditsLeft, saveCredits } from "../credits.js";
 import type { ScanDeps } from "../scan.js";
 
 /** Games starting within this many minutes get their closing prices captured. */
 export const CLOSE_WINDOW_MIN = 40;
 /** Real prop prices cost Odds API credits, so props are only fetched this close to the start, for your picks. */
 export const PROP_CLOSE_WINDOW_MIN = 20;
+
+export type CloseConfig = Pick<Config, "bookmakers" | "oddsMinCredits" | "oddsResetDay" | "timezone">;
 
 interface Target {
   table: "history" | "pick";
@@ -44,7 +44,7 @@ interface Target {
 export async function captureCloses(
   db: Db,
   deps: Pick<ScanDeps, "espnLines" | "odds" | "now">,
-  cfg: Pick<Config, "bookmakers" | "oddsMinCredits">,
+  cfg: CloseConfig,
   windowMin = CLOSE_WINDOW_MIN,
 ): Promise<{ games: number; updated: number }> {
   const now = deps.now();
@@ -94,7 +94,7 @@ export async function captureCloses(
       /* try again next run */
     }
   }
-  if (deps.odds) quotes.push(...(await propCloses(db, deps.odds, soon, targets, now, cfg.oddsMinCredits)));
+  if (deps.odds) quotes.push(...(await propCloses(db, deps.odds, soon, targets, now, creditsHeld(cfg, now))));
 
   const rank = (b: string) => {
     const i = cfg.bookmakers.indexOf(b);
@@ -125,33 +125,13 @@ export async function captureCloses(
   return { games: soon.length, updated };
 }
 
-const CREDITS_KEY = "odds_credits_remaining";
-
-/** Odds API credits left, as last seen by a closing-price run or a scan. null = never seen. */
-function storedCredits(db: Db): number | null {
-  const saved = db.select().from(settings).where(eq(settings.key, CREDITS_KEY)).get();
-  const scan = db
-    .select({ n: scans.oddsCreditsRemaining, at: scans.startedAt })
-    .from(scans)
-    .where(isNotNull(scans.oddsCreditsRemaining)) // a failed scan saves no count; skip it
-    .orderBy(desc(scans.startedAt))
-    .limit(1)
-    .get();
-  const seen = [
-    saved ? (JSON.parse(saved.value) as { n: number; at: string }) : null,
-    scan?.n != null ? { n: scan.n, at: scan.at } : null,
-  ].filter((x) => x != null);
-  // the newest count wins (credits go back up when the month resets)
-  return seen.sort((a, b) => b.at.localeCompare(a.at))[0]?.n ?? null;
-}
-
 const triedKey = (gameId: string) => `prop_close_tried:${gameId}`;
 
 /**
  * Prop prices for your prop picks: at most one paid call per game, inside the last PROP_CLOSE_WINDOW_MIN
- * minutes, never below the credit reserve. The attempt is saved in the database before the paid call, so a
- * run every few minutes (the app, the Mac's scheduler, or both) can't spend twice on the same game, even
- * when the book has no price for the player.
+ * minutes, never touching credits held for later morning scans. The attempt is saved in the database before the
+ * paid call, so a run every few minutes (the app, the Mac's scheduler, or both) can't spend twice on the same
+ * game, even when the book has no price for the player.
  */
 async function propCloses(
   db: Db,
@@ -159,7 +139,7 @@ async function propCloses(
   soon: GameRow[],
   targets: Target[],
   now: Date,
-  minCredits: number,
+  held: number,
 ): Promise<Quote[]> {
   const tried = (id: string) =>
     !!db
@@ -186,9 +166,8 @@ async function propCloses(
     ];
     try {
       if (!events.has(league)) events.set(league, await odds.events(league));
-      // the scheduler starts a fresh process every run, so fall back to the last count the database saw
-      const left = odds.credits.remaining ?? storedCredits(db);
-      if (left != null && left <= minCredits) break;
+      const left = creditsLeft(db, odds);
+      if (left != null && left <= held) break;
       const ev = events
         .get(league)!
         .find(
@@ -200,13 +179,7 @@ async function propCloses(
         .onConflictDoNothing()
         .run();
       out.push(...(await odds.props(league, ev.id, asGame(g), stats)));
-      if (odds.credits.remaining != null) {
-        const value = JSON.stringify({ n: odds.credits.remaining, at: now.toISOString() });
-        db.insert(settings)
-          .values({ key: CREDITS_KEY, value })
-          .onConflictDoUpdate({ target: settings.key, set: { value } })
-          .run();
-      }
+      if (odds.credits.remaining != null) saveCredits(db, odds.credits.remaining, now);
     } catch {
       // a failed events call is tried again next run; a failed paid call isn't (the attempt is saved)
     }

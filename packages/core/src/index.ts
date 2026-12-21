@@ -13,3 +13,4 @@ export * from "./rating.js";
 export * from "./altline.js";
 export * from "./rank.js";
 export * from "./propmodel.js";
+export * from "./compare.js";
