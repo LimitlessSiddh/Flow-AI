@@ -68,6 +68,7 @@ function watchFor(p: PlayRow, pr: PriceRow | null, startTime: string | undefined
       odds: pr?.odds ?? null,
       priceAgeMinutes: pr ? minutesOld(pr.retrievedAt, now) : null,
       started,
+      signal: p.signal,
     }),
   ];
 }
