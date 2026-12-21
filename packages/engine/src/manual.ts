@@ -134,6 +134,7 @@ export async function rescorePropAtLine(
       lineSource,
       signal: row.signal,
       model: row.model,
+      chance: row.chance,
       log: row.log,
       windows: row.windows,
       seasonAvg: row.seasonAvg,

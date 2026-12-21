@@ -18,6 +18,7 @@
     "grade": "pnpm --filter @flow/worker run grade",
     "schedule": "pnpm --filter @flow/worker run schedule",
     "record": "pnpm --filter @flow/worker run record",
+    "fit-props": "pnpm --filter @flow/worker run fit-props",
     "review": "pnpm --filter @flow/worker run review",
     "picks": "pnpm --filter @flow/worker run picks",
     "ratings": "pnpm --filter @flow/worker run ratings",

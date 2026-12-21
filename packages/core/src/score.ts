@@ -148,7 +148,15 @@ export interface WatchInput {
   form: FormSummary;
   sourceCount: number;
   availability?: "ok" | "questionable" | "out" | "unknown";
+  /** team games missed in a row up to today; stat logs only list games played, so form can't show this */
+  missedGames?: number | null;
 }
+
+/**
+ * A player who missed this many team games in a row and has no book price stays off the board. Nov 28 to Dec 19
+ * 2026: 470 such plays, and 90% never counted because the player didn't suit up.
+ */
+export const OUT_AFTER_MISSED = 3;
 
 /**
  * At this price or shorter a play needs about 75% to break even. Dec 14 2026 review: Siddh's picks here went
@@ -167,6 +175,10 @@ export function watchReasons(input: WatchInput): string[] {
     r.push(`Only ${input.form.season.games} games this season, too few to estimate a chance.`);
   else if (input.form.playedRecent < 7)
     r.push(`Played ${input.form.playedRecent} of the last 10 games, so recent form is patchy.`);
+  if (input.missedGames)
+    r.push(
+      `Missed the team's last ${input.missedGames === 1 ? "game" : `${input.missedGames} games`}. Check the injury report.`,
+    );
   if (input.availability === "questionable") r.push("Listed as questionable. Check the final injury report.");
   if (input.sourceCount === 0) r.push("No news source confirmed the context yet.");
   return r;

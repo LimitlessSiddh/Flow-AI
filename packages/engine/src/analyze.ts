@@ -3,6 +3,7 @@ import {
   blendSignal,
   flowSignal,
   modelProbability,
+  propChance,
   summarizeForm,
   tier,
   teamMarketProbability,
@@ -41,6 +42,10 @@ export interface Evidence {
   headshot?: string;
   /** team markets: chance from the matchup model, used instead of the form rate */
   teamModel?: number | null;
+  /** props: every game this season, oldest first (the log keeps only the last 20) */
+  season?: number[];
+  /** props: team games missed in a row up to today; undefined when the team's schedule didn't load */
+  missedGames?: number;
 }
 
 const LAST = 20; // keep the last 20 games; windows use the last 10
@@ -65,7 +70,14 @@ export function propEvidence(games: PlayerGame[], stat: StatKey, line: number, s
     compareSide: side === "Under" ? "Under" : "Over",
     context,
     unit: STAT_LABEL[stat].unit,
+    season: played.map((g) => g.stats[stat]!),
   };
+}
+
+/** Team games since the player's last one. */
+export function missedInARow(games: PlayerGame[], team: TeamGameResult[]): number {
+  const last = games.at(-1)?.date ?? "";
+  return team.filter((g) => g.date > last).length;
 }
 
 /** Team markets: moneyline (won = 1), spread (margin vs the points), total (both teams' game totals). */
@@ -230,6 +242,11 @@ export function toPlayRow(
     scanLineSource: m.estimated ? "estimated" : "book",
     signal: s.signal,
     model: s.model,
+    chance:
+      m.kind === "prop" && m.stat && m.line != null && ev.season
+        ? propChance(m.game.league as League, m.stat, ev.season, m.line, m.side)
+        : null,
+    missedGames: ev.missedGames ?? null,
     quality: 1,
     watch: [],
     log: ev.log.slice(-10),

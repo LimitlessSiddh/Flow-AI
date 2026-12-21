@@ -6,6 +6,7 @@ import {
   formatOdds,
   impliedFromAmerican,
   LEAGUES,
+  OUT_AFTER_MISSED,
   propCreditBudget,
   tier,
   watchReasons,
@@ -49,6 +50,7 @@ import {
 import { randomUUID } from "node:crypto";
 import {
   marketLabel,
+  missedInARow,
   propEvidence,
   score,
   teamEvidence,
@@ -272,6 +274,16 @@ export async function runScan(
               code: "no-player",
               reason: "Couldn't match this player to a roster or game log.",
             });
+            continue;
+          }
+          if (opt.m.estimated && (ev.missedGames ?? 0) >= OUT_AFTER_MISSED) {
+            if (opt === group[0])
+              drops.push({
+                ...dropBase(opt.m),
+                stage: "out",
+                code: "not-playing",
+                reason: `Missed the team's last ${ev.missedGames} games and no book has priced the prop.`,
+              });
             continue;
           }
           options.push({ m: opt.m, ev, s: score(ev), q: opt.quotes });
@@ -590,8 +602,14 @@ class Ctx {
       const p = await this.player(m.game, m.subject);
       if (!p || !m.stat || m.line == null) return null;
       m.team = p.team;
-      const ev = propEvidence(await this.log(lg, p), m.stat, m.line, m.side);
-      return { ...ev, position: p.position, subjectId: p.id, headshot: p.headshot };
+      const log = await this.log(lg, p);
+      const ev = propEvidence(log, m.stat, m.line, m.side);
+      const team = p.team === m.game.home.code ? m.game.home : m.game.away;
+      const missedGames = await this.results(lg, team).then(
+        (r) => missedInARow(log, r),
+        () => undefined, // no schedule: keep the play, just without the note
+      );
+      return { ...ev, missedGames, position: p.position, subjectId: p.id, headshot: p.headshot };
     }
     if (m.kind === "total") {
       const [h, a] = await Promise.all([this.results(lg, m.game.home), this.results(lg, m.game.away)]);
@@ -812,6 +830,7 @@ export function refreshFlags(db: Db, date: string) {
       form,
       sourceCount: p.researchedBy ? srcs.length : 1, // don't flag "no sources" when research never ran
       availability: p.availability?.status,
+      missedGames: p.missedGames,
     });
     // Plays you added by hand, or kept from an earlier scan, can break the rating rule: say so.
     if (p.kind === "prop") {

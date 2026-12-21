@@ -16,13 +16,13 @@ export function snapshotDate(db: Db, date: string, o: BoardOptions, now = new Da
     const g = games.get(gameId);
     return !!g && g.status === "scheduled" && Date.parse(g.startTime) > now.getTime();
   };
-  const subjectIds = new Map(
+  const stored = new Map(
     db
-      .select({ id: playsT.id, subjectId: playsT.subjectId })
+      .select({ id: playsT.id, subjectId: playsT.subjectId, chance: playsT.chance })
       .from(playsT)
       .where(eq(playsT.date, date))
       .all()
-      .map((r) => [r.id, r.subjectId]),
+      .map((r) => [r.id, r]),
   );
   const at = now.toISOString();
   let written = 0;
@@ -38,7 +38,7 @@ export function snapshotDate(db: Db, date: string, o: BoardOptions, now = new Da
         league: p.league,
         kind: p.kind,
         subject: p.subject,
-        subjectId: subjectIds.get(p.id) ?? null,
+        subjectId: stored.get(p.id)?.subjectId ?? null,
         team: p.team,
         stat: p.stat,
         side: p.side,
@@ -47,6 +47,7 @@ export function snapshotDate(db: Db, date: string, o: BoardOptions, now = new Da
         startTime: games.get(p.gameId)!.startTime,
         signal: p.signal,
         model: p.model,
+        chance: stored.get(p.id)?.chance ?? null,
         estimate: p.estimate,
         value: p.value,
         odds: p.price?.odds ?? null,
@@ -68,12 +69,12 @@ export function snapshotDate(db: Db, date: string, o: BoardOptions, now = new Da
         .run();
       written++;
     }
-    const stored = tx
+    const saved = tx
       .select({ id: playHistory.playId, gameId: playHistory.gameId })
       .from(playHistory)
       .where(and(eq(playHistory.date, date), eq(playHistory.onBoard, true)))
       .all();
-    for (const r of stored) {
+    for (const r of saved) {
       if (seen.has(r.id) || !notStarted(r.gameId)) continue;
       tx.update(playHistory)
         .set({ onBoard: false, snapshotAt: at })

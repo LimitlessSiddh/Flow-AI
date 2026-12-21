@@ -35,6 +35,9 @@ describe("estimated-line chance", () => {
   it("is used only for unpriced estimated-line props", () => {
     const base = { estimate: null, model: 0.6, lineSource: "estimated", kind: "prop", side: "Over" };
     expect(historyChance(base)).toBeCloseTo(estimatedLineChance(0.6, "Over")!, 6);
+    expect(historyChance({ ...base, chance: 0.71 })).toBe(0.71);
+    expect(historyChance({ ...base, chance: 0.71, estimate: 0.55 })).toBe(0.55);
+    expect(historyChance({ ...base, chance: 0.71, lineSource: "book" })).toBe(0.6);
     expect(historyChance({ ...base, estimate: 0.55 })).toBe(0.55);
     expect(historyChance({ ...base, lineSource: "book" })).toBe(0.6);
   });

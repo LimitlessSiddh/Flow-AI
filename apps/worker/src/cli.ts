@@ -4,7 +4,11 @@ import {
   closeSoonGames,
   defaultDeps,
   describeCheck,
+  describePropFit,
   describeReview,
+  fitProps,
+  loadSeasons,
+  propSamples,
   modelReview,
   needsCatchUpScan,
   NO_SCHEDULES,
@@ -47,6 +51,9 @@ const HELP = `Flow worker
   pnpm review [--from YYYY-MM-DD] [YYYY-MM-DD]
       Weekly model review: your picks by price and Signal, Flow's board by Signal and Best-first rank, whether
       Flow's chances are honest, and the best-fitting form weight. Read-only.
+  pnpm fit-props [--from YYYY-MM-DD]
+      Re-learn the prop chance from this season's box scores and check it on games it never saw (default: the last
+      4 weeks). Prints the result; it never changes the model.
   pnpm picks chances
       Add Flow's chance to picks that have none, from the board play for the same market (redone at your line).
   pnpm picks import <file.json>
@@ -94,6 +101,7 @@ async function main() {
       "rating-rule",
       "daily-check",
       "review",
+      "fit-props",
     ].includes(cmd ?? "")
   ) {
     console.log(HELP);
@@ -228,6 +236,14 @@ async function main() {
     const from = rest.includes("--from") && fromArg && isIsoDate(fromArg) ? fromArg : null;
     const to = rest.filter((x) => x !== from).find(isIsoDate) ?? today;
     console.log(describeReview(modelReview(db, { from, to })));
+    return;
+  }
+
+  if (cmd === "fit-props") {
+    const from = flag("--from") && date ? date : addDays(today, -28);
+    const { players, failed } = await loadSeasons(db, deps.sources, today);
+    if (failed) console.log(`Couldn't load ${failed} players; left them out.`);
+    console.log(describePropFit(fitProps(propSamples(players), from)));
     return;
   }
 
