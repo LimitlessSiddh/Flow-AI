@@ -1,5 +1,6 @@
 import { americanToDecimal, decimalToAmerican, impliedFromAmerican, payoutPerUnit } from "./odds.js";
 import { cleared } from "./form.js";
+import { PROP_MODEL_VERSION } from "./propmodel.js";
 import { FORM_WEIGHT, SIGNAL_VERSION } from "./score.js";
 
 /**
@@ -11,7 +12,7 @@ import { FORM_WEIGHT, SIGNAL_VERSION } from "./score.js";
 export type Outcome = "win" | "loss" | "push" | "void";
 
 /** Stamped on every stored play and pick, so results can be split by model version later. */
-export const MODEL_VERSION = `${SIGNAL_VERSION}+form${FORM_WEIGHT}`;
+export const MODEL_VERSION = `${SIGNAL_VERSION}+form${FORM_WEIGHT}+${PROP_MODEL_VERSION}`;
 
 /** Profit is shown in dollars at a flat stake, so different prices compare fairly. */
 export const STAKE_DOLLARS = 10;

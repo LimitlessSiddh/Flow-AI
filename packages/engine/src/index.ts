@@ -19,3 +19,4 @@ export * from "./ratings.js";
 export * from "./check.js";
 export * from "./drops.js";
 export * from "./record/review.js";
+export * from "./learn/propfit.js";

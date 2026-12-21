@@ -46,13 +46,28 @@ every player in tonight's games against a line it estimates (`packages/core/src/
 - An estimated play has no price, so no Bet value. Type Betway's line and price on it and Flow re-scores it at
   your line from fresh game logs. Rescans keep your line, and clearing your price puts Flow's line back.
 
+### Flow's chance on an estimated line
+
+`packages/core/src/propmodel.ts` works out the chance from two things: how often the player clears the line this
+season, and how far his average sits from the line. Recent games count more in the average, but last-5 and last-10
+hit rates are left out because they didn't predict better on unseen games. `pnpm fit-props` re-learns the weights
+from box scores, predicts each past week using only earlier weeks, and prints whether the new weights are better.
+It never changes the model itself. Priced plays don't use this chance: the price still predicts better.
+
 Real prop prices are spread over the month: each scan spends (credits left − 20) ÷ (days to reset × 2 scans a
 day), one game at a time, alternating leagues.
 
+## Players who aren't playing
+
+Stat logs only list games a player played, so a long absence looks like normal form. Flow counts the team games
+since the player's last one. Three or more, with no book price, and the play stays off the board (logged in
+`scan_drops` as `out`). One or two adds a Watch note. A play with a book price always stays.
+
 ## Watch
 
-A play gets Watch when any of these hold: fewer than 8 games this season, fewer than 7 of the last 10 played,
-a price older than 3 hours, listed questionable, or no news source confirmed the context.
+A play gets Watch when any of these hold: the player missed the team's last game or two, fewer than 8 games this
+season, fewer than 7 of the last 10 played, a price older than 3 hours, listed questionable, or no news source
+confirmed the context.
 
 ## Team markets (moneyline, spread, total)
 

@@ -194,6 +194,69 @@ describe("good plays never disappear silently", () => {
   });
 });
 
+// Dec 21 2026 review: 470 board plays were on players who had missed 3+ team games, and 90% never counted.
+describe("players who aren't playing", () => {
+  /** Boston has played `missed` games since White's last one. */
+  const missing = (missed: number): LeagueSource => {
+    const src = nba();
+    return {
+      ...src,
+      teamResults: async (t, before) => [
+        ...(await src.teamResults(t, before)),
+        ...(t.code === "BOS"
+          ? Array.from({ length: missed }, (_, i) => ({
+              date: `2026-12-0${i + 1}`,
+              opponent: "XXX",
+              home: true,
+              scored: 110,
+              allowed: 108,
+            }))
+          : []),
+      ],
+    };
+  };
+  const scanned = async (missed: number, over: Partial<ScanDeps> = {}) => {
+    const db = openDb(":memory:");
+    await runScan(db, cfg, DATE, deps(over, missing(missed)));
+    const plays = getBoard(db, DATE, o).plays.filter((x) => x.subject === "Derrick White");
+    return { db, plays };
+  };
+
+  it("keeps a player out 3+ team games off the board and says why, once per prop", async () => {
+    const { db, plays } = await scanned(3);
+    expect(plays).toEqual([]);
+    const out = db.select().from(scanDrops).where(eq(scanDrops.stage, "out")).all();
+    expect(new Set(out.map((d) => d.stat)).size).toBe(out.length);
+    expect(out[0]!.reason).toContain("last 3 games");
+  });
+
+  it("only warns about a player who missed the last 2", async () => {
+    const { plays } = await scanned(2);
+    expect(plays.length).toBeGreaterThan(0);
+    expect(plays.every((x) => x.watch.some((w) => w.includes("last 2 games")))).toBe(true);
+  });
+
+  it("keeps a player a book has priced, however many games he missed", async () => {
+    const odds = fakeOdds();
+    odds.props = async () => [
+      {
+        book: "fanduel",
+        bookTitle: "FanDuel",
+        gameId: game.id,
+        kind: "prop",
+        stat: "points",
+        player: "Derrick White",
+        side: "Over",
+        line: 13.5,
+        odds: -110,
+        retrievedAt: "",
+      },
+    ];
+    const { plays } = await scanned(5, { odds });
+    expect(plays.map((x) => x.stat)).toEqual(["points"]);
+  });
+});
+
 describe("daily check", () => {
   const hist = (date: string, outcome: "win" | "loss") => ({
     playId: `h-${date}`,

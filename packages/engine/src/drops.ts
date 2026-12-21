@@ -3,7 +3,7 @@ import { scanDrops, type Db } from "@flow/db";
 
 /** Where a market left the scan. */
 export type DropStage =
-  "odds" | "roster" | "match" | "line" | "data" | "thin" | "rating" | "signal" | "rescan";
+  "odds" | "roster" | "match" | "line" | "data" | "out" | "thin" | "rating" | "signal" | "rescan";
 
 /** A market the scan looked at and didn't put on the board, and why. Saved to scan_drops. */
 export interface Drop {

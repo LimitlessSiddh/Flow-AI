@@ -19,6 +19,10 @@ const NFL_STATS: Record<string, StatKey[]> = {
   TE: ["recYds", "receptions", "anytimeTd"],
 };
 
+/** The stats worth rating for a player. Empty for NFL positions with no props. */
+export const propStats = (lg: League, position?: string): StatKey[] =>
+  lg === "NFL" ? (NFL_STATS[position ?? ""] ?? []) : (Object.keys(LINE_RULES[lg]) as StatKey[]);
+
 export interface EstimateSource {
   /** Throws when the roster can't be loaded, so the scan can say so instead of losing the team. */
   roster(lg: League, team: Game["home"]): Promise<Player[]>;
@@ -67,7 +71,7 @@ export async function estimatedMarkets(
         continue;
       }
       for (const player of players) {
-        if (lg === "NFL" && !NFL_STATS[player.position ?? ""]) continue;
+        if (!propStats(lg, player.position).length) continue;
         jobs.push({ game, player });
       }
     }
@@ -110,9 +114,7 @@ export async function estimatedMarkets(
         return;
       }
     }
-    const stats =
-      lg === "NFL" ? NFL_STATS[player.position ?? ""]! : (Object.keys(LINE_RULES[lg]) as StatKey[]);
-    for (const stat of stats) {
+    for (const stat of propStats(lg, player.position)) {
       if (priced.has(pricedKey(game.id, player.name, stat))) continue;
       const rule = LINE_RULES[lg][stat];
       if (!rule) continue;

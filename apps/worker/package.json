@@ -18,6 +18,7 @@
     "ratings": "tsx src/cli.ts ratings",
     "rating-rule": "tsx src/cli.ts rating-rule",
     "daily-check": "tsx src/cli.ts daily-check",
+    "fit-props": "tsx src/cli.ts fit-props",
     "review": "tsx src/cli.ts review"
   },
   "dependencies": {

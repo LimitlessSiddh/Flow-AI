@@ -1,5 +1,6 @@
 import {
   boardRank,
+  estimatedLineChance,
   fitFormWeight,
   historyChance,
   impliedFromAmerican,
@@ -10,6 +11,7 @@ import {
   type RecordStats,
 } from "@flow/core";
 import { playHistory, type Db } from "@flow/db";
+import { logLoss } from "../learn/propfit.js";
 import { getRecord, loadPicks } from "./report.js";
 
 /**
@@ -32,6 +34,11 @@ export interface ModelReview {
   boardRank: ReviewLine[];
   /** Flow's chance on decided board plays, bucketed: average said vs hit rate */
   calibration: { label: string; n: number; said: number; hit: number }[];
+  /**
+   * The season-long prop chance against the formula it replaced, on plays saved with both. null until there are any.
+   * These plays were saved before their games started, so neither formula has seen the results.
+   */
+  propChance: { n: number; before: number; now: number } | null;
   formWeight: ReturnType<typeof fitFormWeight>;
 }
 
@@ -109,6 +116,10 @@ export function modelReview(db: Db, q: { from: string | null; to: string }): Mod
       }) / 100,
     );
 
+  const both = hist.filter((h) => h.chance != null && h.model != null && h.lineSource === "estimated");
+  const lossOf = (chance: (h: (typeof hist)[number]) => number) =>
+    logLoss(both.map((h) => ({ chance: chance(h), won: h.outcome === "win" })));
+
   const cal = new Map<string, { n: number; said: number; hit: number }>();
   for (const h of hist) {
     const c = historyChance(h);
@@ -135,6 +146,13 @@ export function modelReview(db: Db, q: { from: string | null; to: string }): Mod
     calibration: [...cal]
       .map(([label, b]) => ({ label, n: b.n, said: b.said / b.n, hit: b.hit / b.n }))
       .sort((a, b) => a.said - b.said),
+    propChance: both.length
+      ? {
+          n: both.length,
+          before: lossOf((h) => estimatedLineChance(h.model, h.side)!),
+          now: lossOf((h) => h.chance!),
+        }
+      : null,
     formWeight: fitFormWeight(
       hist
         .filter((h) => h.model != null && h.odds != null)
@@ -177,6 +195,9 @@ export function describeReview(r: ModelReview): string {
       (c) => `  ${c.label.padEnd(10)} said ${pct(c.said)}  hit ${pct(c.hit)}  (${c.n} plays)`,
     ),
     "",
+    r.propChance
+      ? `Prop chance on ${r.propChance.n} unpriced plays: error ${r.propChance.now.toFixed(4)}, old formula ${r.propChance.before.toFixed(4)} (lower is better)`
+      : "Prop chance: no graded plays with the new formula yet",
     r.formWeight.best == null
       ? `Form weight: ${r.formWeight.current} (need ${MIN_SAMPLES_TO_TUNE} priced results to re-fit, have ${r.formWeight.n})`
       : `Form weight: now ${r.formWeight.current}, best fit ${r.formWeight.best} on ${r.formWeight.n} priced plays`,

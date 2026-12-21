@@ -91,16 +91,22 @@ export function estimatedLineChance(model: number | null, side: string): number 
   return Math.min(0.97, Math.max(0.03, 0.5 + ESTIMATED_SHRINK * (model - 0.5) + shift));
 }
 
-/** Flow's chance for a saved board play: its priced estimate, else the estimated-line chance, else the form rate. */
+/**
+ * Flow's chance for a saved board play: its priced estimate, else the season-long prop chance on an estimated
+ * line, else the form rate.
+ */
 export function historyChance(h: {
   estimate: number | null;
   model: number | null;
+  /** null on plays saved before the season-long chance existed; those keep the older formula */
+  chance?: number | null;
   lineSource: string;
   kind: string;
   side: string;
 }): number | null {
   if (h.estimate != null) return h.estimate;
-  if (h.lineSource === "estimated" && h.kind === "prop") return estimatedLineChance(h.model, h.side);
+  if (h.lineSource === "estimated" && h.kind === "prop")
+    return h.chance ?? estimatedLineChance(h.model, h.side);
   return h.model;
 }
 

@@ -59,6 +59,10 @@ export const plays = sqliteTable(
     scanLineSource: text("scan_line_source"),
     signal: integer("signal"),
     model: real("model"), // Flow's chance, 0..1
+    /** props: chance from the player's whole season (see propmodel in core). Used when no book priced the play. */
+    chance: real("chance"),
+    /** props: team games the player has missed in a row, up to today */
+    missedGames: integer("missed_games"),
     quality: integer("quality").notNull().default(1),
     watch: json<string[]>("watch")
       .notNull()
@@ -166,6 +170,7 @@ export const playHistory = sqliteTable(
     startTime: text("start_time").notNull(),
     signal: integer("signal"),
     model: real("model"), // Flow's form-based rate, 0..1
+    chance: real("chance"), // props: chance from the player's whole season; null on plays saved before Dec 21 2026
     estimate: real("estimate"), // Flow's chance at the price, 0..1
     value: real("value"), // bet value, percentage points
     odds: integer("odds"), // the price Flow judged, American
@@ -268,7 +273,7 @@ export const scanDrops = sqliteTable(
     id: integer("id").primaryKey({ autoIncrement: true }),
     scanId: text("scan_id").notNull(),
     date: text("date").notNull(),
-    /** where it was removed: odds | roster | match | line | data | thin | rating | signal | rescan */
+    /** where it was removed: odds | roster | match | line | data | out | thin | rating | signal | rescan */
     stage: text("stage").notNull(),
     /** short machine code, e.g. lumpy, below-min, few-games, small-role, no-player, under-55 */
     code: text("code").notNull(),
