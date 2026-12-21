@@ -22,11 +22,16 @@ export interface RankInput {
   side: string;
 }
 
-export function signalPoints(signal: number | null): number {
+/**
+ * Dec 21 2026 re-tune on 5,600+ graded board plays (Nov 27 to Dec 20), and it held in both weeks apart:
+ *  - With a book price, Signal 80+ lost money (hit 54%, ROI -12% on 127 plays): the price already has it.
+ *  - Without one (Flow's estimated line), the hit rate keeps climbing: 65-79 hit 59%, 80+ hit 71% (222 plays).
+ * So a hot Signal only earns points when no book has priced it in.
+ */
+export function signalPoints(signal: number | null, odds: number | null = null): number {
   if (signal == null || signal < 65) return 0;
   if (signal < 80) return 2;
-  if (signal < 85) return 1;
-  return 0;
+  return odds == null ? 3 : 0;
 }
 
 export function pricePoints(odds: number | null): number {
@@ -52,11 +57,11 @@ export interface RankReason {
 /** Why Best first put a play where it is. Only the parts that moved it; empty when nothing did. */
 export function rankReasons(p: RankInput): RankReason[] {
   const out: RankReason[] = [];
-  const sig = signalPoints(p.signal);
-  if (sig === 2) out.push({ points: 2, text: "Warm signal (65 to 79): Flow's best hit rate" });
-  if (sig === 1) out.push({ points: 1, text: "Hot signal (80 to 84)" });
-  if (p.signal != null && p.signal >= 85)
-    out.push({ points: 0, text: "Signal 85+ gets no boost: these hit less than Warm plays" });
+  const sig = signalPoints(p.signal, p.odds);
+  if (sig === 2) out.push({ points: 2, text: "Warm signal (65 to 79): Flow's best money zone" });
+  if (sig === 3) out.push({ points: 3, text: "Hot signal with no book price: these have hit 71%" });
+  if (p.signal != null && p.signal >= 80 && sig === 0)
+    out.push({ points: 0, text: "Hot signal (80+) gets no boost when priced: the price already has it" });
   const price = pricePoints(p.odds);
   if (price === 2) out.push({ points: 2, text: "Priced -150 to -299: your sweet spot" });
   if (price === 1) out.push({ points: 1, text: "Priced -101 to -149" });
@@ -69,7 +74,7 @@ export function rankReasons(p: RankInput): RankReason[] {
 
 /** Higher ranks first. Points times 100, then the Signal breaks ties. */
 export function boardRank(p: RankInput): number {
-  const points = signalPoints(p.signal) + pricePoints(p.odds) + estimatedLinePoints(p);
+  const points = signalPoints(p.signal, p.odds) + pricePoints(p.odds) + estimatedLinePoints(p);
   return points * 100 + (p.signal ?? 0);
 }
 
@@ -118,6 +123,6 @@ export function pickLeaks(p: {
   else if (p.kind === "prop" && p.odds != null && p.odds < 0 && p.odds > -150)
     out.push("Near-even prop price: your props from -101 to -149 went 17-15 and lost money.");
   if (p.signal != null && p.signal >= 85)
-    out.push("Signal 85+: Flow's hottest plays have hit less often than its Warm ones.");
+    out.push("Signal 85+: your picks here are 11-16 (Dec 21). Your 65-79 picks are 30-7-2.");
   return out;
 }

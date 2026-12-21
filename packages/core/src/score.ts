@@ -172,6 +172,12 @@ export function watchReasons(input: WatchInput): string[] {
   return r;
 }
 
+/**
+ * Signal at or above this, with a book price, gets a Watch note. Dec 21 2026: these hit 53% and lost 13% on the
+ * board (55 plays), and Siddh's 85+ picks went 11-16. Without a book price they hit 73%, so no note there.
+ */
+export const HOT_PRICED_SIGNAL = 85;
+
 /** A price older than this, before the game starts, gets a Watch note. */
 export const STALE_PRICE_MINUTES = 180;
 
@@ -180,6 +186,8 @@ export function priceWatchReasons(input: {
   odds: number | null;
   priceAgeMinutes: number | null;
   started: boolean;
+  /** the play's Flow Signal; a hot one with a book price gets a "priced in" note */
+  signal?: number | null;
 }): string[] {
   const r: string[] = [];
   if (!input.started && input.priceAgeMinutes != null && input.priceAgeMinutes > STALE_PRICE_MINUTES)
@@ -188,6 +196,8 @@ export function priceWatchReasons(input: {
     r.push(
       `Priced ${input.odds}, so it needs to hit ${Math.round(impliedFromAmerican(input.odds) * 100)}% just to break even.`,
     );
+  if (input.odds != null && input.signal != null && input.signal >= HOT_PRICED_SIGNAL)
+    r.push("Hot and priced in: Signal 85+ plays with a book price have lost money so far. Check the price.");
   return r;
 }
 
@@ -198,7 +208,8 @@ export function priceWatchReasons(input: {
 export const isSavedPriceReason = (r: string) =>
   r.startsWith("No price found") ||
   /^The price is \d+ hours old/.test(r) ||
-  /^Priced -\d+, so it needs/.test(r);
+  /^Priced -\d+, so it needs/.test(r) ||
+  r.startsWith("Hot and priced in");
 
 export function evidenceQuality(form: FormSummary, sourceCount: number, corroborated: number): Quality {
   let q = 1;

@@ -16,6 +16,11 @@ describe("boardRank", () => {
     const est = { ...play, odds: null, lineSource: "estimated" as const };
     expect(boardRank({ ...est, side: "Under" })).toBeGreaterThan(boardRank(est));
   });
+  it("gives a hot Signal points only when no book has priced it", () => {
+    const est = { ...play, odds: null, lineSource: "estimated" as const, side: "Under" };
+    expect(boardRank({ ...est, signal: 86 })).toBeGreaterThan(boardRank({ ...est, signal: 72 }));
+    expect(boardRank({ ...play, signal: 82 })).toBeLessThan(boardRank(play));
+  });
   it("breaks ties with the Signal", () => {
     expect(boardRank({ ...play, signal: 72 })).toBeGreaterThan(boardRank(play));
   });
@@ -53,6 +58,13 @@ describe("heavy favorite Watch note", () => {
     const at = (odds: number) => priceWatchReasons({ odds, priceAgeMinutes: 0, started: false });
     expect(at(-300)[0]).toContain("75%");
     expect(at(-299)).toEqual([]);
+  });
+  it("flags a hot Signal with a book price, not without one", () => {
+    const hot = (odds: number | null, signal: number) =>
+      priceWatchReasons({ odds, priceAgeMinutes: 0, started: false, signal });
+    expect(hot(-150, 86)[0]).toContain("Hot and priced in");
+    expect(hot(-150, 84)).toEqual([]);
+    expect(hot(null, 90)).toEqual([]);
   });
 });
 
@@ -97,7 +109,7 @@ describe("rankReasons", () => {
   });
   it("says why a hot big favorite sits low", () => {
     expect(rankReasons({ ...input, signal: 89, odds: -600 }).map((r) => r.text)).toEqual([
-      "Signal 85+ gets no boost: these hit less than Warm plays",
+      "Hot signal (80+) gets no boost when priced: the price already has it",
       "Priced -600: needs 75%+ to break even",
     ]);
   });
