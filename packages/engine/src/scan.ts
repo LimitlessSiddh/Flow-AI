@@ -616,7 +616,6 @@ export function groupMarkets(quotes: Quote[], games: Game[], date: string, bookO
   return out;
 }
 
-/** Fetches and caches the evidence each market needs, so a slate costs as few calls as possible. */
 async function loadInjuries(deps: ScanDeps, leagues: League[], step: Step): Promise<Map<League, Injury[]>> {
   const out = new Map<League, Injury[]>();
   const load = deps.injuries;
@@ -672,6 +671,7 @@ async function saveAvailability(db: Db, date: string, upcoming: Game[], ctx: Ctx
   }
 }
 
+/** Fetches and caches the evidence each market needs, so a slate costs as few calls as possible. */
 class Ctx {
   private teamRes = new Map<string, Promise<TeamGameResult[]>>();
   private rosters = new Map<string, Promise<Player[]>>();
