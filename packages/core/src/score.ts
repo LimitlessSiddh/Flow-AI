@@ -179,6 +179,7 @@ export function watchReasons(input: WatchInput): string[] {
     r.push(
       `Missed the team's last ${input.missedGames === 1 ? "game" : `${input.missedGames} games`}. Check the injury report.`,
     );
+  if (input.availability === "out") r.push("Listed as out. Check the final injury report.");
   if (input.availability === "questionable") r.push("Listed as questionable. Check the final injury report.");
   if (input.sourceCount === 0) r.push("No news source confirmed the context yet.");
   return r;

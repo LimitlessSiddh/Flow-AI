@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { openDb, playHistory, scanDrops, eq } from "@flow/db";
 import type { Game, LeagueSource, OddsApi, Player, PlayerGame, Quote, TeamRef } from "@flow/data";
 import { loadConfig } from "./config.js";
-import { getBoard } from "./board.js";
+import { getBoard, setPlayState } from "./board.js";
 import { runScan, type ScanDeps } from "./scan.js";
 import { dailyCheck } from "./check.js";
 
@@ -254,6 +254,49 @@ describe("players who aren't playing", () => {
     ];
     const { plays } = await scanned(5, { odds });
     expect(plays.map((x) => x.stat)).toEqual(["points"]);
+  });
+
+  // Dec 22 2026: ten plays on six players ESPN had ruled out made the board, because they'd missed only 1 or 2 games.
+  const listed = (status: string, returnDate?: string): Partial<ScanDeps> => ({
+    injuries: async () => [{ playerId: white.id, name: white.name, team: BOS.name, status, returnDate }],
+  });
+
+  it("keeps a ruled-out player off the board and says why", async () => {
+    const { db, plays } = await scanned(0, listed("Out", "2026-12-14"));
+    expect(plays).toEqual([]);
+    const out = db.select().from(scanDrops).where(eq(scanDrops.stage, "out")).all();
+    expect(out[0]!.reason).toContain("Out, back Dec 14, 2026 at the earliest");
+    expect(getBoard(db, DATE, o).plays.some((x) => x.subject === "James Harden")).toBe(true);
+  });
+
+  it.each([
+    ["Day-To-Day", "2026-12-14"],
+    ["Out", DATE], // ESPN's way of saying questionable tonight
+    ["Out", undefined],
+  ])("keeps a player listed %s (back %s) with a warning", async (status, back) => {
+    const { plays } = await scanned(0, listed(status, back));
+    expect(plays.length).toBeGreaterThan(0);
+    expect(plays.every((x) => x.watch.some((w) => w.includes("questionable")))).toBe(true);
+  });
+
+  it("warns on a starred play when a rescan finds the player ruled out", async () => {
+    const { db, plays } = await scanned(0);
+    setPlayState(db, plays[0]!.id, { saved: true });
+    await runScan(db, cfg, DATE, deps(listed("Out", "2026-12-14")));
+    const after = getBoard(db, DATE, o).plays.filter((x) => x.subject === "Derrick White");
+    expect(after.map((x) => x.id)).toEqual([plays[0]!.id]);
+    expect(after[0]!.watch.some((w) => w.includes("Listed as out"))).toBe(true);
+  });
+
+  it("still builds the board when the injury list doesn't load", async () => {
+    const { db, plays } = await scanned(0, {
+      injuries: async () => {
+        throw new Error("ESPN 503");
+      },
+    });
+    expect(plays.length).toBeGreaterThan(0);
+    const check = dailyCheck(db, DATE, new Date(`${DATE}T15:00:00Z`));
+    expect(JSON.stringify(check.findings)).toContain("injury list not loaded");
   });
 });
 

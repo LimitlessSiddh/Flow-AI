@@ -12,15 +12,19 @@ import {
   type League,
 } from "@flow/core";
 import {
+  espnInjuries,
   fetchRatings,
   findByName,
+  findInjury,
   leagueSources,
   sameTeam,
   mapLimit,
   OddsApi,
+  ruledOut,
   setCacheDir,
   STAT_LABEL,
   type Game,
+  type Injury,
   type LeagueSource,
   type Player,
   type PlayerGame,
@@ -78,6 +82,8 @@ export interface ScanDeps {
   now: () => Date;
   /** Video game ratings (2K, Madden, NHL). Left out in tests. */
   ratings?: RatingsFetcher;
+  /** ESPN's free injury list. Left out in tests. */
+  injuries?: (lg: League) => Promise<Injury[]>;
 }
 
 export function defaultDeps(cfg: Config): ScanDeps {
@@ -89,6 +95,7 @@ export function defaultDeps(cfg: Config): ScanDeps {
     research: makeProvider(cfg.researchProvider),
     now: () => new Date(),
     ratings: (lg) => fetchRatings(lg),
+    injuries: espnInjuries,
   };
 }
 
@@ -165,6 +172,8 @@ export async function runScan(
       db.insert(gamesT).values(row).onConflictDoUpdate({ target: gamesT.id, set: row }).run();
     }
     const upcoming = slate.filter((g) => g.status === "scheduled");
+    // Loads while prices do. A league whose list fails is left out, and the scan goes on without it.
+    const injuryJob = loadInjuries(deps, [...new Set(upcoming.map((g) => g.league as League))], step);
 
     // 2. Prices
     const quotes: Quote[] = [];
@@ -243,7 +252,7 @@ export async function runScan(
     // 3. Markets and scoring
     const bookOrder = [MANUAL_BOOK, ...cfg.bookmakers];
     const markets: Option[][] = groupMarkets(quotes, upcoming, date, bookOrder);
-    const ctx = new Ctx(deps.sources, date);
+    const ctx = new Ctx(deps.sources, date, await injuryJob);
     if (cfg.estimatedLines) {
       const priced = new Set(
         markets
@@ -301,6 +310,16 @@ export async function runScan(
                 stage: "out",
                 code: "not-playing",
                 reason: `Missed the team's last ${ev.missedGames} games and no book has priced the prop.`,
+              });
+            continue;
+          }
+          if (opt.m.estimated && ev.injury && ruledOut(ev.injury, date)) {
+            if (opt === group[0])
+              drops.push({
+                ...dropBase(opt.m),
+                stage: "out",
+                code: "ruled-out",
+                reason: `${injuryText(ev.injury)} No book has priced the prop.`,
               });
             continue;
           }
@@ -407,6 +426,7 @@ export async function runScan(
       step("AI research is off, so reads use Flow's numbers only.");
     }
 
+    await saveAvailability(db, date, upcoming, ctx);
     refreshFlags(db, date);
     const kept = snapshotDate(db, date, { bookOrder, preferredBook: cfg.preferredBook }, deps.now());
     step(`Saved ${kept} plays to Flow's history`);
@@ -596,6 +616,61 @@ export function groupMarkets(quotes: Quote[], games: Game[], date: string, bookO
   return out;
 }
 
+async function loadInjuries(deps: ScanDeps, leagues: League[], step: Step): Promise<Map<League, Injury[]>> {
+  const out = new Map<League, Injury[]>();
+  const load = deps.injuries;
+  if (!load) return out;
+  await Promise.all(
+    leagues.map(async (lg) => {
+      try {
+        const list = await load(lg);
+        out.set(lg, list);
+        step(`${lg}: ${list.length} players on ESPN's injury list`);
+      } catch (e) {
+        step(`${lg}: injury list not loaded (${msg(e)}), so players may be out`, "warn");
+      }
+    }),
+  );
+  return out;
+}
+
+const injuryText = (i: Injury) => {
+  const day =
+    i.returnDate &&
+    new Date(i.returnDate).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  return `ESPN's injury list: ${i.status}${day ? `, back ${day} at the earliest` : ""}.`;
+};
+
+/**
+ * Save what the injury list says on every prop in a game that hasn't started, starred and hand-added ones
+ * included. A player on the list beats what AI research found; for one who isn't, research keeps its answer.
+ */
+async function saveAvailability(db: Db, date: string, upcoming: Game[], ctx: Ctx) {
+  const games = new Map(upcoming.map((g) => [g.id, g]));
+  for (const p of db.select().from(playsT).where(eq(playsT.date, date)).all()) {
+    const game = games.get(p.gameId);
+    if (!game || p.kind !== "prop") continue;
+    const player = await ctx.player(game, p.subject);
+    const injury = player && (await ctx.injury(game, player).catch(() => undefined));
+    if (injury === undefined) continue;
+    const saved = p.availability;
+    if (!injury && p.researchedBy && saved?.status !== "unknown" && !saved?.text.startsWith("ESPN's"))
+      continue;
+    const availability = injury
+      ? {
+          status: ruledOut(injury, date) ? ("out" as const) : ("questionable" as const),
+          text: injuryText(injury),
+        }
+      : { status: "ok" as const, text: "ESPN's injury list doesn't include this player." };
+    db.update(playsT).set({ availability }).where(eq(playsT.id, p.id)).run();
+  }
+}
+
 /** Fetches and caches the evidence each market needs, so a slate costs as few calls as possible. */
 class Ctx {
   private teamRes = new Map<string, Promise<TeamGameResult[]>>();
@@ -604,7 +679,17 @@ class Ctx {
   constructor(
     private sources: Record<League, LeagueSource>,
     private date: string,
+    private injuries: Map<League, Injury[]>,
   ) {}
+
+  /** The player's entry on the injury list. null = the list loaded and they aren't on it; undefined = unknown. */
+  async injury(game: Game, p: Player): Promise<Injury | null | undefined> {
+    const lg = game.league as League;
+    const list = this.injuries.get(lg);
+    if (!list) return undefined;
+    const team = p.team === game.home.code ? game.home : game.away;
+    return findInjury(list, p, team.name, await this.roster(lg, team)) ?? null;
+  }
 
   results(lg: League, t: TeamRef) {
     const k = `${lg}:${t.code}`;
@@ -653,7 +738,8 @@ class Ctx {
         (r) => missedInARow(log, r),
         () => undefined, // no schedule: keep the play, just without the note
       );
-      return { ...ev, missedGames, position: p.position, subjectId: p.id, headshot: p.headshot };
+      const injury = (await this.injury(m.game, p)) ?? undefined;
+      return { ...ev, missedGames, injury, position: p.position, subjectId: p.id, headshot: p.headshot };
     }
     if (m.kind === "total") {
       const [h, a] = await Promise.all([this.results(lg, m.game.home), this.results(lg, m.game.away)]);
@@ -838,7 +924,8 @@ export async function researchPlay(
       .set({
         read: result.read,
         counter: result.counter,
-        availability: result.availability,
+        // research that found nothing doesn't erase what the injury list said
+        availability: result.availability.status === "unknown" ? play.availability : result.availability,
         context: [
           ...play.context,
           ...result.context.filter((c) => !play.context.some((x) => x.label === c.label)),

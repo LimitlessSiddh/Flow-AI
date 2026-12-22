@@ -11,7 +11,14 @@ import {
   type GameValue,
   type League,
 } from "@flow/core";
-import { STAT_LABEL, type Game, type PlayerGame, type StatKey, type TeamGameResult } from "@flow/data";
+import {
+  STAT_LABEL,
+  type Game,
+  type Injury,
+  type PlayerGame,
+  type StatKey,
+  type TeamGameResult,
+} from "@flow/data";
 import type { ContextRow, NewPlay } from "@flow/db";
 import { playId } from "./ids.js";
 
@@ -46,6 +53,8 @@ export interface Evidence {
   season?: number[];
   /** props: team games missed in a row up to today; undefined when the team's schedule didn't load */
   missedGames?: number;
+  /** props: the player's entry on ESPN's injury list, if there is one */
+  injury?: Injury;
 }
 
 const LAST = 20; // keep the last 20 games; windows use the last 10

@@ -72,10 +72,16 @@ Stat logs only list games a player played, so a long absence looks like normal f
 since the player's last one. Three or more, with no book price, and the play stays off the board (logged in
 `scan_drops` as `out`). One or two adds a Watch note. A play with a book price always stays.
 
+Each scan also reads ESPN's free injury list for the leagues playing that day (no odds credits). A player listed Out
+or on Injured Reserve, and due back after the game, comes off the board unless a book has priced the prop. The status
+alone isn't enough: ESPN also says "Out" for a player who is questionable tonight, with today as the return date.
+Everyone else on the list stays and gets a Watch note. If the list doesn't load, the scan goes on and the daily check
+says so. What the list said is saved with each play, because old lists can't be downloaded later to test this rule.
+
 ## Watch
 
 A play gets Watch when any of these hold: the player missed the team's last game or two, fewer than 8 games this
-season, fewer than 7 of the last 10 played, a price older than 3 hours, listed questionable, or no news source
+season, fewer than 7 of the last 10 played, a price older than 3 hours, listed out or questionable, or no news source
 confirmed the context.
 
 ## Team markets (moneyline, spread, total)
