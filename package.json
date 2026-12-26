@@ -19,6 +19,7 @@
     "schedule": "pnpm --filter @flow/worker run schedule",
     "record": "pnpm --filter @flow/worker run record",
     "book-check": "pnpm --filter @flow/worker run book-check",
+    "research": "pnpm --filter @flow/worker run research",
     "report-card": "pnpm --filter @flow/worker run report-card",
     "fit-props": "pnpm --filter @flow/worker run fit-props",
     "review": "pnpm --filter @flow/worker run review",

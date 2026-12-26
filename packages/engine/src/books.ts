@@ -10,10 +10,9 @@ import {
   type Db,
   type PriceRow,
 } from "@flow/db";
-import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
-import { join } from "node:path";
 import { z } from "zod";
 import { MANUAL_BOOK } from "./ids.js";
+import { loadWaiting } from "./waiting.js";
 
 type CheckRow = typeof bookChecks.$inferSelect;
 
@@ -156,28 +155,9 @@ export function importBookCheck(db: Db, raw: unknown) {
   return { ...count, title: f.title, date: f.date };
 }
 
-/** Load every check file waiting in the folder. Loaded files are renamed .done, bad ones .bad, so each runs once. */
-export function importWaitingChecks(db: Db, dir: string) {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((n) => n.endsWith(".json"))
-    .sort()
-    .map((name) => {
-      const path = join(dir, name);
-      try {
-        const r = importBookCheck(db, JSON.parse(readFileSync(path, "utf8")));
-        renameSync(path, `${path}.done`);
-        return { name, text: describeBookCheck(r) };
-      } catch (e) {
-        renameSync(path, `${path}.bad`);
-        return {
-          name,
-          text: `couldn't be read (${e instanceof Error ? e.message : String(e)})`,
-          failed: true,
-        };
-      }
-    });
-}
+/** Load every check file waiting in the folder. */
+export const importWaitingChecks = (db: Db, dir: string) =>
+  loadWaiting(dir, (raw) => describeBookCheck(importBookCheck(db, raw)));
 
 export const describeBookCheck = (r: ReturnType<typeof importBookCheck>) =>
   `${r.title} ${r.date}: ${r.on} plays at Flow's line, ${r.line} at another line, ${r.off} not listed`;

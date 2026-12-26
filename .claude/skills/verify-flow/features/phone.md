@@ -19,7 +19,7 @@ Preconditions: the baseline in [README.md](./README.md). Mika Laine is not starr
 - **All of it.** `node $V run phone`. Five `ok phone:` lines.
 - **Fit.** The board is no wider than the screen. Proof: `phone-board.png`.
 - **Play.** Tap Mika Laine, tap `Star`. The button becomes `Unstar` and the API has it saved. Proof: `phone-play.png`.
-- **Tabs.** Starred lists it, then My record, Scorecard and Board each show their heading.
+- **Tabs.** Starred lists it, then My record, Research, Scorecard and Board each show their heading.
 
 ## Gotchas
 

@@ -29,7 +29,7 @@ export default async function phoneApp({ page, step, shot, api, url }) {
     await shot("starred");
   });
   await step("every tab opens", async () => {
-    for (const name of ["My record", "Scorecard", "Board"]) {
+    for (const name of ["My record", "Research", "Scorecard", "Board"]) {
       await nav(name).tap();
       await page.getByRole("heading", { name, level: 1 }).waitFor();
     }

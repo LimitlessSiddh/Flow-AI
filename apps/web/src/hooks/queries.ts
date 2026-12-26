@@ -152,3 +152,24 @@ export const useScorecard = (p: ScorecardParams) =>
     queryFn: () => api.scorecard(p),
     refetchInterval: 300_000,
   });
+
+/** The Research page: every claim, plus saving and undoing notes and claims. Resolves once the list is fresh. */
+export function useClaims() {
+  const qc = useQueryClient();
+  const query = useQuery({ queryKey: ["claims"], queryFn: api.research });
+  const fresh = () => qc.invalidateQueries({ queryKey: ["claims"] });
+  const addNote = useMutation({
+    mutationFn: (v: { id: string; text: string }) => api.addNote(v.id, v.text),
+    onSuccess: fresh,
+  });
+  const removeNote = useMutation({ mutationFn: api.removeNote, onSuccess: fresh });
+  const addClaim = useMutation({ mutationFn: api.addClaim, onSuccess: fresh });
+  const removeClaim = useMutation({ mutationFn: api.removeClaim, onSuccess: fresh });
+  return {
+    ...query,
+    addNote: addNote.mutateAsync,
+    removeNote: removeNote.mutateAsync,
+    addClaim: addClaim.mutateAsync,
+    removeClaim: removeClaim.mutateAsync,
+  };
+}

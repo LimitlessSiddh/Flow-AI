@@ -5,7 +5,7 @@ import { fmtDay } from "../lib/format";
 import { Brand } from "./Brand";
 import { DatePicker } from "./DatePicker";
 
-export type View = "board" | "starred" | "record" | "scorecard";
+export type View = "board" | "starred" | "record" | "research" | "scorecard";
 
 export function Header(props: {
   view: View;
@@ -49,11 +49,14 @@ export function Header(props: {
           <button aria-pressed={props.view === "record"} onClick={() => props.onView("record")}>
             My record
           </button>
+          <button aria-pressed={props.view === "research"} onClick={() => props.onView("research")}>
+            Research
+          </button>
           <button aria-pressed={props.view === "scorecard"} onClick={() => props.onView("scorecard")}>
             Scorecard
           </button>
         </nav>
-        {props.view !== "record" && props.view !== "scorecard" && (
+        {(props.view === "board" || props.view === "starred") && (
           <div className="when">
             <button
               ref={setAnchor}

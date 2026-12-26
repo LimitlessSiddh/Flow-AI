@@ -97,6 +97,20 @@ An alarm only tells you. Nothing changes the model by itself.
 
 Every number stays computed in code. AI never grades a result or changes a stat.
 
+## Research claims
+
+The Research page reads three tables: `research` (one row per claim), `research_updates` (the discussion) and
+`research_bets` (paper bets that count toward a running test).
+
+- **Studies come from a file.** Run `pnpm research <file.json>`, or drop it in `data/research` and the 10-minute
+  background job loads it. The shape is `ResearchFile` in `packages/engine/src/claims.ts`. An unknown key or a bad
+  number refuses the whole file, so a typo never drops a result silently.
+- **Loading a file again is safe.** It replaces the study and its own updates. Notes typed on the page stay, and a
+  bet keeps the price it was first saved with.
+- **A running test counts itself.** Bets join `play_history`, so nightly grading moves the count. `paperProgress` in
+  `packages/core` works out the record and the return. Changing the verdict takes a new file.
+- **Your studies stay on your computer.** `data/` is ignored by git, and this repository is public.
+
 ## Why this stack (and what we skipped)
 
 - **SQLite, same file.** One user, one laptop, a few hundred rows a day: about 100k rows a year, which SQLite

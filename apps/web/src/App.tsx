@@ -9,6 +9,7 @@ import { Filters } from "./components/Filters";
 import { GameRail } from "./components/GameRail";
 import { Header, type View } from "./components/Header";
 import { RecordPage } from "./components/record/RecordPage";
+import { ResearchView } from "./components/research/ResearchView";
 import { ScorecardPage } from "./components/scorecard/ScorecardPage";
 import { StarredPage } from "./components/starred/StarredPage";
 import { PlayList } from "./components/PlayList";
@@ -60,7 +61,9 @@ function DesktopApp() {
       return next;
     });
 
-  const [sel, setSel] = useState<string | null>(() => decodeURIComponent(location.hash.slice(1)) || null);
+  const [sel, setSel] = useState<string | null>(() =>
+    location.hash.startsWith("#research-") ? null : decodeURIComponent(location.hash.slice(1)) || null,
+  );
   const select = useCallback((id: string | null) => {
     setSel(id);
     history.replaceState(null, "", id ? `#${encodeURIComponent(id)}` : location.pathname + location.search);
@@ -70,8 +73,9 @@ function DesktopApp() {
   const [fmt, setOddsFormat] = useOddsFormat(meta);
 
   const [view, setViewState] = useState<View>(() => {
+    if (location.hash.startsWith("#research-")) return "research";
     const v = load<string>("flow-view", "board");
-    return v === "record" || v === "starred" || v === "scorecard" ? v : "board";
+    return v === "record" || v === "starred" || v === "research" || v === "scorecard" ? v : "board";
   });
   const setView = (v: View) => {
     setViewState(v);
@@ -285,6 +289,7 @@ function DesktopApp() {
         </div>
       )}
       {view === "record" && meta && <RecordPage meta={meta} fmt={fmt} toast={showToast} />}
+      {view === "research" && <ResearchView toast={showToast} />}
       {view === "scorecard" && meta && <ScorecardPage meta={meta} fmt={fmt} />}
       {view === "starred" &&
         (board && meta && date ? (

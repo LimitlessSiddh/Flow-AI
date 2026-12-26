@@ -12,7 +12,7 @@ describe("phone tabs", () => {
     expect(tabOf(undefined)).toBe("board");
     expect(tabOf("settings")).toBe("board");
   });
-  it("keeps four tabs, Board first", () => {
-    expect(TABS.map((t) => t.id)).toEqual(["board", "starred", "record", "scorecard"]);
+  it("keeps five tabs, Board first", () => {
+    expect(TABS.map((t) => t.id)).toEqual(["board", "starred", "record", "research", "scorecard"]);
   });
 });

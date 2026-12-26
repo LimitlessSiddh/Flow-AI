@@ -1,4 +1,11 @@
+import type { Research, ResearchVerdict } from "@flow/core";
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+
+/** Everything on a claim's page that isn't a column. Same shape as `Research` in core. */
+export type ResearchBody = Pick<Research, "finding" | "answer" | "support" | "against" | "changed" | "test"> &
+  Partial<
+    Pick<Research, "profitable" | "headline" | "mini" | "read" | "proof" | "table" | "next" | "report">
+  > & { target?: { stop: number; full: number } };
 
 const json = <T>(name: string) => text(name, { mode: "json" }).$type<T>();
 const now = () => new Date().toISOString();
@@ -376,3 +383,49 @@ export const gameRatings = sqliteTable(
   (t) => [primaryKey({ columns: [t.league, t.source, t.nameKey, t.team] })],
 );
 export type GameRatingRow = typeof gameRatings.$inferSelect;
+
+/** Betting claims Flow has tested or wants to test. `body` holds what the page shows: verdict line, proof, evidence. */
+export const research = sqliteTable("research", {
+  id: text("id").primaryKey(),
+  claim: text("claim").notNull(),
+  sport: text("sport").notNull(),
+  verdict: text("verdict").$type<ResearchVerdict>().notNull(),
+  started: text("started").notNull(),
+  body: json<ResearchBody>("body").notNull(),
+  // file = loaded from a research file, app = a claim typed on the page
+  origin: text("origin").$type<"file" | "app">().notNull(),
+  createdAt: text("created_at").notNull().$defaultFn(now),
+  updatedAt: text("updated_at").notNull().$defaultFn(now),
+});
+
+export const researchUpdates = sqliteTable(
+  "research_updates",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    researchId: text("research_id")
+      .notNull()
+      .references(() => research.id, { onDelete: "cascade" }),
+    date: text("date").notNull(),
+    who: text("who").$type<"you" | "flow">().notNull(),
+    text: text("text").notNull(),
+    key: integer("key", { mode: "boolean" }).notNull().default(false),
+    // reloading a research file replaces its own updates and leaves notes typed on the page alone
+    origin: text("origin").$type<"file" | "app">().notNull(),
+    createdAt: text("created_at").notNull().$defaultFn(now),
+  },
+  (t) => [index("research_updates_research").on(t.researchId)],
+);
+
+/** Paper bets that count toward a running test. Results come from `play_history`, so nightly grading moves the test. */
+export const researchBets = sqliteTable(
+  "research_bets",
+  {
+    researchId: text("research_id")
+      .notNull()
+      .references(() => research.id, { onDelete: "cascade" }),
+    playId: text("play_id").notNull(),
+    odds: integer("odds"), // American, frozen when the bet was logged
+    loggedAt: text("logged_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.researchId, t.playId] })],
+);

@@ -1,5 +1,6 @@
 import type { Board, BoardBook, Meta, OddsFormat, PlaySummary } from "@flow/core";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { ResearchView } from "../components/research/ResearchView";
 import { useOddsFormat, useTheme, type Theme } from "../hooks/prefs";
 import { useBook } from "../hooks/book";
 import { useBoard, useMeta, usePlayState } from "../hooks/queries";
@@ -55,7 +56,7 @@ function useToast() {
   return { t, show, hide: () => setT(null) };
 }
 
-/** Flow on an iPhone: four tabs, sheets for choices, a pushed screen for each play's evidence. */
+/** Flow on an iPhone: five tabs, sheets for choices, a pushed screen for each play's evidence. */
 export function PhoneApp() {
   const { data: meta, error: metaErr } = useMeta();
   const today = meta?.today;
@@ -147,6 +148,8 @@ export function PhoneApp() {
           <PhoneStarred {...props} />
         ) : tab === "record" ? (
           <PhoneRecord {...props} />
+        ) : tab === "research" ? (
+          <ResearchView phone toast={toast.show} />
         ) : tab === "scorecard" ? (
           <PhoneScorecard {...props} />
         ) : (

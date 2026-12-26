@@ -19,6 +19,7 @@ export interface Config {
   cacheDir: string;
   /** sportsbook check files dropped here are loaded within 10 minutes */
   bookCheckDir: string;
+  researchDir: string;
   apiPort: number;
 }
 
@@ -52,6 +53,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databasePath: env.DATABASE_PATH?.trim() || "data/flow.db",
     cacheDir: resolve(REPO_ROOT, "data/cache"),
     bookCheckDir: resolve(REPO_ROOT, "data/book-checks"),
+    researchDir: resolve(REPO_ROOT, "data/research"),
     apiPort: int(env.API_PORT, 8787),
   };
 }
