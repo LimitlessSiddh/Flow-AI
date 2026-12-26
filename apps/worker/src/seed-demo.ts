@@ -5,7 +5,7 @@
 import { addDays, impliedFromAmerican, localDate, MODEL_VERSION, type League } from "@flow/core";
 import type { Game, LeagueSource, Player, PlayerGame, Quote, TeamGameResult, TeamRef } from "@flow/data";
 import { openDb, picks as picksT, playHistory } from "@flow/db";
-import { loadConfig, runScan, setPlayState, type ScanDeps } from "@flow/engine";
+import { importBookCheck, loadConfig, runScan, setPlayState, type ScanDeps } from "@flow/engine";
 
 const cfg = loadConfig();
 if (!/demo/.test(cfg.databasePath)) {
@@ -281,4 +281,18 @@ for (let d = 1; d <= 14; d++) {
         .run();
   }
 }
+// Betway this morning: one play at Flow's line, one at another line, the hockey play not listed.
+const look = { book: "betway", title: "Betway", date, checkedAt: `${date}T12:00:00Z` };
+importBookCheck(db, {
+  ...look,
+  league: "NBA",
+  teams: ["BOS", "ORL", "DEN", "PHX"],
+  stats: ["points", "rebounds"],
+  offers: [
+    { player: "Jordan Hale", team: "BOS", stat: "points", line: 26.5, over: -120, under: -110 },
+    { player: "Cole Ridley", team: "PHX", stat: "points", line: 20.5, over: -145, under: 115 },
+  ],
+});
+importBookCheck(db, { ...look, league: "NHL", teams: ["TOR", "DET"], stats: ["shots"], offers: [] });
+
 console.log(`Seeded demo board for ${date} into ${cfg.databasePath}`);

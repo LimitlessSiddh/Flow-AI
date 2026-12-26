@@ -146,6 +146,7 @@ export const api = {
     req<{ prev: StarSnapshot[] }>("/api/starred/clear", { method: "POST", body: json({ date, scope }) }),
   restoreStarred: (prev: StarSnapshot[]) =>
     req<{ ok: true }>("/api/starred/restore", { method: "POST", body: json({ prev }) }),
-  saveSettings: (s: Partial<{ oddsFormat: "american" | "decimal"; theme: string; listGoal: number }>) =>
-    req<{ ok: true }>("/api/settings", { method: "PUT", body: json(s) }),
+  saveSettings: (
+    s: Partial<{ oddsFormat: "american" | "decimal"; theme: string; book: string; listGoal: number }>,
+  ) => req<{ ok: true }>("/api/settings", { method: "PUT", body: json(s) }),
 };

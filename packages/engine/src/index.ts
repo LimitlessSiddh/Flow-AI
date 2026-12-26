@@ -3,6 +3,7 @@ export * from "./analyze.js";
 export * from "./prices.js";
 export * from "./scan.js";
 export * from "./board.js";
+export * from "./books.js";
 export * from "./settle.js";
 export * from "./manual.js";
 export { MANUAL_BOOK, playId } from "./ids.js";

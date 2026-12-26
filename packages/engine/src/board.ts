@@ -46,6 +46,7 @@ import {
   type PriceRow,
 } from "@flow/db";
 import { marketLabel } from "./analyze.js";
+import { booksOn, checksFor, offersFor } from "./books.js";
 import { MANUAL_BOOK } from "./ids.js";
 import { ratingFor, ratingRuleStatus } from "./ratings.js";
 import { minutesOld, pickPrice } from "./prices.js";
@@ -53,6 +54,8 @@ import { minutesOld, pickPrice } from "./prices.js";
 export interface BoardOptions {
   bookOrder: string[];
   preferredBook: string;
+  /** key of the sportsbook picked on the board; Betway when not set */
+  myBook?: string;
   /** false when RATING_RULE=off, so no play is badged as beating it */
   ratingRule?: boolean;
   /** the time price warnings (old price) are judged at; defaults to now */
@@ -176,6 +179,7 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
     .all();
   const ids = playRows.map((p) => p.id);
   const priceRows = ids.length ? db.select().from(pricesT).where(inArray(pricesT.playId, ids)).all() : [];
+  const checks = checksFor(db, ids);
   const states = ids.length ? db.select().from(userState).where(inArray(userState.playId, ids)).all() : [];
   const res = ids.length ? db.select().from(resultsT).where(inArray(resultsT.playId, ids)).all() : [];
   const gameRows = db
@@ -186,8 +190,8 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
     .all();
   const starts = new Map(gameRows.map((g) => [g.id, g.startTime]));
   const myPicks = db.select().from(picksT).where(eq(picksT.date, date)).all();
-  const plays = playRows.map((p) =>
-    summarize(
+  const plays = playRows.map((p) => ({
+    ...summarize(
       p,
       priceRows.filter((r) => r.playId === p.id),
       states.find((s) => s.playId === p.id),
@@ -197,7 +201,12 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
       starts.get(p.gameId),
       streakPassFor(db, p, o),
     ),
-  );
+    books: offersFor(
+      p.line,
+      priceRows.filter((r) => r.playId === p.id),
+      checks.filter((c) => c.playId === p.id),
+    ),
+  }));
   const games: BoardGame[] = gameRows.map((g) => ({
     id: g.id,
     league: g.league,
@@ -216,6 +225,7 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
     date,
     games,
     plays,
+    books: booksOn(priceRows, checks, o),
     leftOff: db
       .select({ market: leftOff.market, reason: leftOff.reason })
       .from(leftOff)
@@ -264,6 +274,7 @@ export function getPlay(db: Db, id: string, o: BoardOptions): PlayDetail | null 
     b === MANUAL_BOOK ? -1 : o.bookOrder.indexOf(b) >= 0 ? o.bookOrder.indexOf(b) : 100;
   return {
     ...base,
+    books: offersFor(p.line, prices, checksFor(db, [id])),
     rating: p.kind === "prop" ? playRating(db, p) : null,
     read: p.read,
     counter: p.counter,

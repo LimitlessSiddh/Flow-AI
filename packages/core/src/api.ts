@@ -37,6 +37,19 @@ export interface PlayPrice {
   origin: string;
   implied: number;
 }
+/** A sportsbook Flow has prices for on this board. */
+export interface BoardBook {
+  key: string;
+  title: string;
+  /** when Flow last looked at this book's list; null when it hasn't yet */
+  checkedAt: string | null;
+}
+/** What a book has for a play. No entry means Flow hasn't checked the book for it, which is not the same as "off". */
+export type BookOffer =
+  | { state: "on"; line: number | null; odds: number }
+  | { state: "line"; line: number | null; odds: number }
+  | { state: "off" };
+
 /** review: still deciding · list: on your final list · cut: scratched */
 export type StarStage = "review" | "list" | "cut";
 export const STAR_STAGES: readonly StarStage[] = ["review", "list", "cut"];
@@ -71,6 +84,10 @@ export interface PlaySummary {
   rank: number;
   price: PlayPrice | null;
   isPreferredBook: boolean;
+  /** by book key */
+  books?: Record<string, BookOffer>;
+  /** the picked book's entry, filled in by playAtBook */
+  at?: BookOffer;
   watch: string[];
   streak: number;
   /** set when the play breaks the rating rule but shows anyway because it hit 4 straight: why, in plain words */
@@ -115,6 +132,8 @@ export interface Board {
   date: string;
   games: BoardGame[];
   plays: PlaySummary[];
+  /** books you can check the board against; the first is the default */
+  books?: BoardBook[];
   leftOff: { market: string; reason: string }[];
   scan: {
     id: string;

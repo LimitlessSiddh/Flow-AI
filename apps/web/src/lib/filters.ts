@@ -10,6 +10,8 @@ export interface FilterState {
   savedOnly: boolean;
   /** only plays whose price is a good price */
   goodPrice: boolean;
+  /** only plays your sportsbook has at Flow's line */
+  onBook: boolean;
   sort: "rank" | "signal" | "value" | "time";
 }
 
@@ -22,6 +24,7 @@ export const DEFAULT_FILTERS: FilterState = {
   watch: true,
   savedOnly: false,
   goodPrice: false,
+  onBook: false,
   sort: "rank",
 };
 
@@ -31,7 +34,7 @@ type SavedFilters = Partial<FilterState> & { sortV?: number; day?: string };
  * Filters as saved last time, ready for `today`:
  *  - Saved filters from before "Best first" existed kept Flow Signal as the default sort. Move them over once,
  *    so the board opens best first; a sort picked after that is kept.
- *  - Starred only and Good price are about one day's plays, so a new day starts with them off.
+ *  - Starred only, Good price and On my book are about one day's plays, so a new day starts with them off.
  *    Sort, sport and the rest are how you like to read the board, so they stay.
  */
 export function upgradeSavedFilters(saved: SavedFilters, today: string): Partial<FilterState> {
@@ -40,6 +43,7 @@ export function upgradeSavedFilters(saved: SavedFilters, today: string): Partial
   if (day !== today) {
     f.savedOnly = false;
     f.goodPrice = false;
+    f.onBook = false; // a new day starts before your book has been checked
   }
   return f;
 }
@@ -107,6 +111,7 @@ export function filterPlays(board: Board, f: FilterState, past: boolean, only?: 
   if (!f.watch) r = r.filter((p) => !p.watch.length);
   if (f.savedOnly) r = r.filter((p) => p.saved);
   if (f.goodPrice) r = r.filter((p) => p.valueLabel === "Good price");
+  if (f.onBook) r = r.filter((p) => p.at?.state === "on");
   return r.sort(playOrder(f.sort, start));
 }
 
@@ -148,5 +153,6 @@ export function activeFilters(f: FilterState): string[] {
   if (!f.watch) on.push("Watch hidden");
   if (f.savedOnly) on.push("Starred only");
   if (f.goodPrice) on.push("Good price only");
+  if (f.onBook) on.push("On your sportsbook");
   return on;
 }

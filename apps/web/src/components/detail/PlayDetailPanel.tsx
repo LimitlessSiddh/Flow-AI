@@ -1,4 +1,4 @@
-import type { BoardGame, OddsFormat, PlayDetail } from "@flow/core";
+import { playAtBook, type BoardBook, type BoardGame, type OddsFormat, type PlayDetail } from "@flow/core";
 import {
   ChartLine,
   Check,
@@ -46,6 +46,7 @@ export function PlayDetailPanel(props: {
   fmt: OddsFormat;
   tz: string;
   preferredBook: string;
+  book?: BoardBook;
   onClose: () => void;
   onDismiss: (id: string) => void;
   toast: (msg: string) => void;
@@ -65,10 +66,20 @@ export function PlayDetailPanel(props: {
           </div>
         </div>
       ) : (
-        <Detail {...props} p={p} />
+        <Detail {...props} p={playAtBook(p, props.book, props.game(p.gameId)?.startTime)} />
       )}
     </aside>
   );
+}
+
+/** Why there is no price from your book, in plain words. */
+export function noBookPrice(p: PlayDetail, title: string, fmt: OddsFormat) {
+  if (p.at?.state === "line") {
+    const side = p.side === "Over" || p.side === "Under" ? `${p.side} ` : "";
+    return `${title} has ${side}${p.at.line} at ${fmtOdds(p.at.odds, fmt)}, not this line`;
+  }
+  if (p.at?.state === "off") return `${title} doesn't list this play`;
+  return `Not checked at ${title} yet`;
 }
 
 /** Who the play is about, as the detail header names it, plus the line under the name. */
@@ -124,12 +135,15 @@ export function DetailNotes({
   fmt,
   tz,
   preferredBook,
+  bookTitle = preferredBook,
 }: {
   p: PlayDetail;
   past: boolean;
   fmt: OddsFormat;
   tz: string;
   preferredBook: string;
+  /** the sportsbook picked on the board */
+  bookTitle?: string;
 }) {
   return (
     <>
@@ -145,12 +159,15 @@ export function DetailNotes({
                 : `Price checked ${fmtTime(p.price.retrievedAt, tz)}`}
             </span>
             {!p.isPreferredBook && (
-              <span className="nobook">No {preferredBook} price, showing a backup book</span>
+              <span className="nobook">{noBookPrice(p, bookTitle, fmt)}. Showing a backup price.</span>
             )}
           </>
         ) : p.lineSource === "estimated" ? (
           <span className="nobook">
-            Flow estimated this line. Type {preferredBook}'s real line and price below.
+            {p.at ? noBookPrice(p, bookTitle, fmt) : "Flow estimated this line"}.{" "}
+            {p.at?.state === "line"
+              ? "Rate that line below."
+              : "If you see it in your app, type the line and price below."}
           </span>
         ) : (
           <span>No price found yet</span>
@@ -193,6 +210,7 @@ function Detail({
   fmt,
   tz,
   preferredBook,
+  book,
   onClose,
   onDismiss,
   toast,
@@ -220,10 +238,17 @@ function Detail({
           </h2>
         </div>
         <div className="d-market">{marketShort(p)}</div>
-        <DetailNotes p={p} past={past} fmt={fmt} tz={tz} preferredBook={preferredBook} />
+        <DetailNotes
+          p={p}
+          past={past}
+          fmt={fmt}
+          tz={tz}
+          preferredBook={preferredBook}
+          bookTitle={book?.title}
+        />
       </div>
 
-      <DetailBody p={p} fmt={fmt} tz={tz} past={past} preferredBook={preferredBook} />
+      <DetailBody p={p} fmt={fmt} tz={tz} past={past} preferredBook={preferredBook} bookTitle={book?.title} />
       <div className="actions">
         <button className="tb" aria-pressed={p.saved} onClick={toggleStar}>
           <Star className={`ico ${p.saved ? "filled" : ""}`} />
@@ -246,8 +271,8 @@ function Detail({
           Dismiss
         </button>
         <span className="fine">
-          Flow doesn't place bets. "I bet this" saves the play and your {preferredBook} price to My Record, so
-          Flow can grade it.
+          Flow doesn't place bets. "I bet this" saves the play and your {book?.title ?? preferredBook} price
+          to My Record, so Flow can grade it.
         </span>
       </div>
     </div>
@@ -261,12 +286,15 @@ export function DetailBody({
   tz,
   past,
   preferredBook,
+  bookTitle = preferredBook,
 }: {
   p: PlayDetail;
   fmt: OddsFormat;
   tz: string;
   past: boolean;
   preferredBook: string;
+  /** the sportsbook picked on the board */
+  bookTitle?: string;
 }) {
   const winRows = [5, 8, 10].map((n) => {
     const w = p.windows.find((x) => x.n === n);
@@ -299,7 +327,7 @@ export function DetailBody({
   return (
     <>
       <ScoreCard p={p} fmt={fmt} />
-      <PriceBox p={p} fmt={fmt} preferredBook={preferredBook} disabled={past} />
+      <PriceBox p={p} fmt={fmt} preferredBook={preferredBook} bookTitle={bookTitle} disabled={past} />
 
       {p.read && (
         <div>

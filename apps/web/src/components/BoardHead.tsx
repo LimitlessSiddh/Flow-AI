@@ -1,4 +1,4 @@
-import { boardCounts, HOT_SIGNAL, type Board, type PlaySummary } from "@flow/core";
+import { boardCounts, HOT_SIGNAL, type Board, type BoardBook, type PlaySummary } from "@flow/core";
 import { activeFilters, DEFAULT_FILTERS, visiblePlays, type FilterState } from "../lib/filters";
 import { fmtDay, fmtTime, pct0 } from "../lib/format";
 import { PageHead, type HeadTile } from "./PageHead";
@@ -15,6 +15,8 @@ type BoardHeadProps = {
   tz: string;
   scanning: boolean;
   onFilters: (p: Partial<FilterState>) => void;
+  /** your sportsbook, once Flow has checked one */
+  book?: BoardBook;
 };
 
 /** Board header. Counts follow the sport and game picked on the rail, not the narrowing filters, so a tile shows what a click on it will give. */
@@ -33,16 +35,13 @@ export function BoardHead(props: BoardHeadProps) {
 }
 
 /** The Board's summary line and its four count tiles (quick filters today, results on a past day). Shared with the phone. */
-export function boardHead({ board, f, past, tz, scanning, onFilters, search }: BoardHeadProps) {
+export function boardHead({ board, f, past, tz, scanning, onFilters, search, book }: BoardHeadProps) {
   const games = board.games.filter((g) => f.league === "All" || g.league === f.league);
   const ids = new Set(games.map((g) => g.id));
-  const c = boardCounts(
-    search
-      ? search.plays
-      : visiblePlays(board, past).filter(
-          (p) => ids.has(p.gameId) && (f.game === "all" || p.gameId === f.game),
-        ),
-  );
+  const inView = search
+    ? search.plays
+    : visiblePlays(board, past).filter((p) => ids.has(p.gameId) && (f.game === "all" || p.gameId === f.game));
+  const c = boardCounts(inView);
 
   const leagues = list([...new Set(games.map((g) => g.league))].sort());
   const nGames = (
@@ -107,8 +106,20 @@ export function boardHead({ board, f, past, tz, scanning, onFilters, search }: B
               watch: DEFAULT_FILTERS.watch,
               savedOnly: DEFAULT_FILTERS.savedOnly,
               goodPrice: DEFAULT_FILTERS.goodPrice,
+              onBook: DEFAULT_FILTERS.onBook,
             }),
         },
+        ...(book
+          ? [
+              {
+                label: `On ${book.title}`,
+                value: inView.filter((p) => p.at?.state === "on").length,
+                pressed: f.onBook,
+                hint: f.onBook ? "Show every play again" : `Show only plays ${book.title} has at Flow's line`,
+                onClick: () => onFilters({ onBook: !f.onBook }),
+              },
+            ]
+          : []),
         {
           label: "Hot",
           value: c.hot,

@@ -1,0 +1,183 @@
+import { matchOffer, playAtBook, type BoardBook, type BookOffer, type PlayDetail } from "@flow/core";
+import { findByName } from "@flow/data";
+import {
+  and,
+  bookChecks,
+  eq,
+  games as gamesT,
+  inArray,
+  plays as playsT,
+  type Db,
+  type PriceRow,
+} from "@flow/db";
+import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import { MANUAL_BOOK } from "./ids.js";
+
+type CheckRow = typeof bookChecks.$inferSelect;
+
+/** "BetMGM (CA - ON)" is just "BetMGM" to the person betting there. */
+const shortTitle = (t: string) => t.replace(/\s*\(.*\)$/, "").replace(/^PROLINE$/, "Proline");
+
+/** Every book's checks for these plays. */
+export const checksFor = (db: Db, ids: string[]): CheckRow[] =>
+  ids.length ? db.select().from(bookChecks).where(inArray(bookChecks.playId, ids)).all() : [];
+
+/** What each book has for one play: Flow's own price pulls, then book checks, then a price you typed. */
+export function offersFor(
+  line: number | null,
+  prices: PriceRow[],
+  checks: CheckRow[],
+): Record<string, BookOffer> {
+  const out: Record<string, BookOffer> = {};
+  for (const p of prices) if (p.origin !== "manual") out[p.book] = matchOffer(line, [p]);
+  for (const c of checks) out[c.book] = matchOffer(line, c.listed);
+  for (const p of prices) if (p.origin === "manual") out[p.book] = matchOffer(line, [p]);
+  return out;
+}
+
+/** The day's books: yours first, even before it has been checked, then the rest in Flow's order. */
+export function booksOn(
+  prices: PriceRow[],
+  checks: CheckRow[],
+  o: { bookOrder: string[]; preferredBook: string },
+): BoardBook[] {
+  const books = new Map<string, BoardBook>();
+  const see = (key: string, title: string, at: string) => {
+    const b = books.get(key);
+    if (!b) books.set(key, { key, title, checkedAt: at });
+    else if (!b.checkedAt || at > b.checkedAt) b.checkedAt = at;
+  };
+  books.set(MANUAL_BOOK, { key: MANUAL_BOOK, title: o.preferredBook, checkedAt: null });
+  for (const c of checks) see(c.book, c.bookTitle, c.checkedAt);
+  for (const p of prices) if (p.origin === "api") see(p.book, shortTitle(p.bookTitle), p.retrievedAt);
+  const rank = (k: string) => (o.bookOrder.includes(k) ? o.bookOrder.indexOf(k) : 100);
+  return [...books.values()].sort(
+    (a, b) => Number(b.key === MANUAL_BOOK) - Number(a.key === MANUAL_BOOK) || rank(a.key) - rank(b.key),
+  );
+}
+
+/** The play at the price you'd get at your book, for saving a bet at the price you saw. */
+export function atMyBook(db: Db, p: PlayDetail, o: { preferredBook: string; myBook?: string }): PlayDetail {
+  const key = o.myBook ?? MANUAL_BOOK;
+  const check = db
+    .select()
+    .from(bookChecks)
+    .where(and(eq(bookChecks.playId, p.id), eq(bookChecks.book, key)))
+    .get();
+  const pull = p.prices.find((x) => x.book === key);
+  const title = check?.bookTitle ?? pull?.bookTitle ?? o.preferredBook;
+  return playAtBook(p, { key, title, checkedAt: check?.checkedAt ?? pull?.retrievedAt ?? null });
+}
+
+const American = z
+  .number()
+  .int()
+  .refine((n) => Math.abs(n) >= 100, "Odds must be American, like -115");
+/** One look at a book: which teams and stats it covered, and every line it had for them. */
+export const BookCheckFile = z.object({
+  book: z.string().regex(/^[a-z0-9_]+$/),
+  title: z.string().min(2).max(40),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  league: z.enum(["NBA", "NFL", "NHL"]),
+  checkedAt: z.iso.datetime(),
+  teams: z.array(z.string()).min(1),
+  stats: z.array(z.string()).min(1),
+  offers: z.array(
+    z.object({
+      player: z.string().min(2),
+      team: z.string(),
+      stat: z.string(),
+      line: z.number(),
+      over: American.nullable(),
+      under: American.nullable(),
+    }),
+  ),
+});
+
+/**
+ * Save a look at a book. Only plays the check covered are touched, so a team whose page didn't load stays
+ * "Not checked" and is never called "Not listed". Games that had started are skipped: those are live prices.
+ */
+export function importBookCheck(db: Db, raw: unknown) {
+  const f = BookCheckFile.parse(raw);
+  const started = new Set(
+    db
+      .select()
+      .from(gamesT)
+      .where(eq(gamesT.date, f.date))
+      .all()
+      .filter((g) => Date.parse(g.startTime) <= Date.parse(f.checkedAt))
+      .map((g) => g.id),
+  );
+  const plays = db
+    .select()
+    .from(playsT)
+    .where(and(eq(playsT.date, f.date), eq(playsT.league, f.league), eq(playsT.kind, "prop")))
+    .all()
+    .filter(
+      (p) =>
+        p.stat && f.stats.includes(p.stat) && p.team && f.teams.includes(p.team) && !started.has(p.gameId),
+    );
+  const count = { on: 0, line: 0, off: 0 };
+  db.transaction((tx) => {
+    for (const p of plays) {
+      const rows = f.offers.filter((x) => x.team === p.team && x.stat === p.stat);
+      const name = findByName(
+        rows.map((x) => ({ name: x.player })),
+        p.subject,
+      )?.name;
+      const listed = rows
+        .filter((x) => x.player === name)
+        .map((x) => ({ line: x.line, odds: p.side === "Over" ? x.over : x.under }))
+        .filter((x): x is { line: number; odds: number } => x.odds != null);
+      count[matchOffer(p.line, listed).state]++;
+      const row = {
+        playId: p.id,
+        date: f.date,
+        book: f.book,
+        bookTitle: f.title,
+        listed,
+        checkedAt: f.checkedAt,
+      };
+      const cur = tx
+        .select()
+        .from(bookChecks)
+        .where(and(eq(bookChecks.playId, p.id), eq(bookChecks.book, f.book)))
+        .get();
+      if (cur && cur.checkedAt > f.checkedAt) continue; // an older file never replaces a newer look
+      tx.insert(bookChecks)
+        .values(row)
+        .onConflictDoUpdate({ target: [bookChecks.playId, bookChecks.book], set: row })
+        .run();
+    }
+  });
+  return { ...count, title: f.title, date: f.date };
+}
+
+/** Load every check file waiting in the folder. Loaded files are renamed .done, bad ones .bad, so each runs once. */
+export function importWaitingChecks(db: Db, dir: string) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((n) => n.endsWith(".json"))
+    .sort()
+    .map((name) => {
+      const path = join(dir, name);
+      try {
+        const r = importBookCheck(db, JSON.parse(readFileSync(path, "utf8")));
+        renameSync(path, `${path}.done`);
+        return { name, text: describeBookCheck(r) };
+      } catch (e) {
+        renameSync(path, `${path}.bad`);
+        return {
+          name,
+          text: `couldn't be read (${e instanceof Error ? e.message : String(e)})`,
+          failed: true,
+        };
+      }
+    });
+}
+
+export const describeBookCheck = (r: ReturnType<typeof importBookCheck>) =>
+  `${r.title} ${r.date}: ${r.on} plays at Flow's line, ${r.line} at another line, ${r.off} not listed`;

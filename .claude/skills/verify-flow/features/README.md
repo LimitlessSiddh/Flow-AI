@@ -17,6 +17,7 @@ The maintained list of what to prove in Flow and how. Find the feature you chang
 ## Features
 
 - [Board and play detail](./board.md): filters, evidence, your Betway price
+- [Your sportsbook](./book.md): which plays your book has, switching books
 - [Starred](./starred.md): star, keep, final list
 - [My record](./record.md): log and remove a bet, spreadsheet
 - [Scorecard](./scorecard.md): model results and filters
