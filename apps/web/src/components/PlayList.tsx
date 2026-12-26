@@ -1,7 +1,8 @@
-import type { Board, BoardGame, OddsFormat, PlaySummary } from "@flow/core";
+import type { Board, BoardBook, BoardGame, OddsFormat, PlaySummary } from "@flow/core";
 import { Star } from "lucide-react";
 import { fmtNum, fmtOdds, fmtTime, fmtValue, marketShort } from "../lib/format";
 import type { FilterState } from "../lib/filters";
+import { BookCell } from "./BookCell";
 import { FormTape, rowNote } from "./FormTape";
 import { TeamLogo, TeamPair } from "./TeamLogo";
 
@@ -20,6 +21,7 @@ function Row({
   game,
   selected,
   past,
+  book,
   fmt,
   tz,
   onSelect,
@@ -30,6 +32,7 @@ function Row({
   game: BoardGame | undefined;
   selected: boolean;
   past: boolean;
+  book: BoardBook | undefined;
   fmt: OddsFormat;
   tz: string;
   onSelect: () => void;
@@ -45,13 +48,15 @@ function Row({
       : `${game.away.code} @ ${game.home.code}`
     : p.league;
   const time = game ? fmtTime(game.startTime, tz) : "";
-  const price = p.price ? (
-    ` · ${fmtOdds(p.price.odds, fmt)}`
-  ) : p.lineSource === "estimated" ? (
-    <span className="est"> · est. line</span>
-  ) : (
-    ""
-  );
+  // at your book the price sits in its own column, so the pick only carries a backup price
+  const price =
+    book && p.at?.state === "on" ? null : p.price ? (
+      ` · ${fmtOdds(p.price.odds, fmt)}`
+    ) : p.lineSource === "estimated" ? (
+      <span className="est"> · est. line</span>
+    ) : (
+      ""
+    );
   const who =
     p.kind === "total"
       ? `${game?.away.code ?? ""} @ ${game?.home.code ?? ""}`
@@ -113,6 +118,11 @@ function Row({
               {marketShort(p)}
               {price}
             </div>
+            {book && (
+              <div className="m-bk">
+                {book.title} <BookCell p={p} book={book} fmt={fmt} />
+              </div>
+            )}
             <div className="g">
               {opp} · {time}
               {flags}
@@ -122,7 +132,7 @@ function Row({
         <span className="c-pick">
           {marketShort(p)}
           {price}
-          {p.price && !p.isPreferredBook && <span className="bk"> · {p.price.bookTitle}</span>}
+          {price && p.price && !p.isPreferredBook && <span className="bk"> · {p.price.bookTitle}</span>}
         </span>
         <span className="c-game">
           {opp} · {time}
@@ -141,6 +151,11 @@ function Row({
             </>
           )}
         </span>
+        {book && (
+          <span className="c-book">
+            <BookCell p={p} book={book} fmt={fmt} />
+          </span>
+        )}
         <span className={`sig ${t}`} title={p.tier ?? ""}>
           {p.signal ?? "—"}
         </span>
@@ -164,11 +179,17 @@ export function PlayList({
   onStar,
   onHover,
   emptyHint,
+  book,
+  picker,
   groups,
   head = true,
 }: {
   board: Board;
   plays: PlaySummary[];
+  /** your sportsbook; without one the list has no book column */
+  book?: BoardBook;
+  /** the book column's heading */
+  picker?: React.ReactNode;
   /** split the list under small headings (a team search: game lines, then player props) */
   groups?: { label: string; plays: PlaySummary[] }[];
   /** the count line above the columns; a search shows its own */
@@ -186,7 +207,7 @@ export function PlayList({
   const g = f.game !== "all" ? board.games.find((x) => x.id === f.game) : undefined;
   const games = new Map(board.games.map((x) => [x.id, x]));
   return (
-    <>
+    <div className={book ? "plist has-book" : "plist"}>
       <div className="listhead">
         <h2>
           {head && (
@@ -199,6 +220,7 @@ export function PlayList({
         <span className="lh-x">Pick</span>
         <span className="lh-x">Game</span>
         <span>{past ? "Result" : "Last 10"}</span>
+        {book && picker}
         <span>Signal</span>
         <span>Value</span>
       </div>
@@ -223,6 +245,7 @@ export function PlayList({
                   game={games.get(p.gameId)}
                   selected={sel === p.id}
                   past={past}
+                  book={book}
                   fmt={fmt}
                   tz={tz}
                   onSelect={() => onSelect(p.id)}
@@ -250,6 +273,6 @@ export function PlayList({
           </ul>
         </details>
       )}
-    </>
+    </div>
   );
 }

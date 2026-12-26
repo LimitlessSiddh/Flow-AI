@@ -4,6 +4,7 @@ import { AddPlayDialog } from "./components/AddPlayDialog";
 import { HelpPanel, PastBar, ScanBar } from "./components/Bars";
 import { BoardHead } from "./components/BoardHead";
 import { PlayDetailPanel } from "./components/detail/PlayDetailPanel";
+import { BookPicker } from "./components/BookPicker";
 import { Filters } from "./components/Filters";
 import { GameRail } from "./components/GameRail";
 import { Header, type View } from "./components/Header";
@@ -15,6 +16,7 @@ import { SearchBar } from "./components/SearchBar";
 import { SearchResults, type BetTab } from "./components/SearchResults";
 import { Toast, type ToastMsg } from "./components/Toast";
 import { useOddsFormat, useTheme } from "./hooks/prefs";
+import { useBook } from "./hooks/book";
 import { useBoard, useMeta, usePlayState } from "./hooks/queries";
 import { useScan } from "./hooks/scan";
 import { PhoneApp } from "./mobile/PhoneApp";
@@ -46,7 +48,8 @@ function DesktopApp() {
   const tz = meta?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [picked, setDate] = useState<string | undefined>();
   const date = picked ?? today;
-  const { data: board, error: boardErr } = useBoard(date);
+  const { data: rawBoard, error: boardErr } = useBoard(date);
+  const { board, books, book, setBook } = useBook(rawBoard);
   const past = !!date && !!today && date !== today;
 
   const [f, setF] = useState<FilterState>(() => savedFiltersFor(load("flow-filters", {}), localDay()));
@@ -205,6 +208,7 @@ function DesktopApp() {
       watch: DEFAULT_FILTERS.watch,
       savedOnly: DEFAULT_FILTERS.savedOnly,
       goodPrice: DEFAULT_FILTERS.goodPrice,
+      onBook: DEFAULT_FILTERS.onBook,
     });
 
   const err = metaErr ?? boardErr;
@@ -319,6 +323,7 @@ function DesktopApp() {
               tz={tz}
               scanning={!!scan}
               onFilters={setFilters}
+              book={book}
               search={searching ? { plays: found, who: searchWho } : undefined}
             />
           )}
@@ -348,6 +353,20 @@ function DesktopApp() {
               {board ? (
                 <PlayList
                   groups={groups}
+                  book={book}
+                  picker={
+                    book && (
+                      <BookPicker
+                        board={board}
+                        books={books}
+                        book={book}
+                        tz={tz}
+                        onBook={setBook}
+                        only={f.onBook}
+                        onOnly={(onBook) => setFilters({ onBook })}
+                      />
+                    )
+                  }
                   head={!searching}
                   board={board}
                   plays={plays}
@@ -371,7 +390,8 @@ function DesktopApp() {
               past={past}
               fmt={fmt}
               tz={tz}
-              preferredBook={meta?.preferredBook ?? "Betway"}
+              book={book}
+              preferredBook={book?.title ?? meta?.preferredBook ?? "Betway"}
               onClose={() => select(null)}
               onDismiss={dismiss}
               toast={showToast}

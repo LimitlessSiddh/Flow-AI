@@ -1,3 +1,4 @@
+import type { BoardBook } from "@flow/core";
 import { DEFAULT_FILTERS, type FilterState } from "../../../lib/filters";
 import { BigButton, Cell, Segmented, Sheet, Switch } from "../../phone-ui";
 
@@ -17,7 +18,7 @@ const SORTS: { id: FilterState["sort"]; name: string }[] = [
 
 /** How many choices differ from a fresh board (sport and game live on the page, not here). */
 export function filterCount(f: FilterState): number {
-  return (["market", "lines", "minSig", "watch", "savedOnly", "goodPrice", "sort"] as const).filter(
+  return (["market", "lines", "minSig", "watch", "savedOnly", "goodPrice", "onBook", "sort"] as const).filter(
     (k) => f[k] !== DEFAULT_FILTERS[k],
   ).length;
 }
@@ -29,6 +30,9 @@ export function FilterSheet({
   f,
   set,
   shown,
+  books,
+  book,
+  onBook,
 }: {
   open: boolean;
   onClose: () => void;
@@ -36,6 +40,9 @@ export function FilterSheet({
   set: (p: Partial<FilterState>) => void;
   /** plays the list shows with these filters */
   shown: number;
+  books: BoardBook[];
+  book?: BoardBook;
+  onBook: (key: string) => void;
 }) {
   const reset = () =>
     set({
@@ -45,6 +52,7 @@ export function FilterSheet({
       watch: DEFAULT_FILTERS.watch,
       savedOnly: DEFAULT_FILTERS.savedOnly,
       goodPrice: DEFAULT_FILTERS.goodPrice,
+      onBook: DEFAULT_FILTERS.onBook,
       sort: DEFAULT_FILTERS.sort,
     });
   return (
@@ -64,6 +72,34 @@ export function FilterSheet({
         </BigButton>
       }
     >
+      {book && (
+        <>
+          <p className="m-group-label">Your sportsbook</p>
+          <div className="m-group">
+            <Cell label="Sportsbook">
+              <select
+                className="m-bookselect"
+                aria-label="Sportsbook"
+                value={book.key}
+                onChange={(e) => onBook(e.target.value)}
+              >
+                {books.map((b) => (
+                  <option key={b.key} value={b.key}>
+                    {b.title}
+                  </option>
+                ))}
+              </select>
+            </Cell>
+            <Cell label={`Only on ${book.title}`} sub="At the line Flow rated">
+              <Switch
+                label={`Only on ${book.title}`}
+                checked={f.onBook}
+                onChange={(onBook) => set({ onBook })}
+              />
+            </Cell>
+          </div>
+        </>
+      )}
       <p className="m-group-label">Sort</p>
       <Segmented label="Sort" options={SORTS} value={f.sort} onChange={(sort) => set({ sort })} />
       <p className="m-group-label">Bet type</p>

@@ -31,7 +31,7 @@ const PAGE = 60; // rows drawn at first; more as you reach the end (a full board
 
 /** The Board on a phone: day and scan up top, search, the games strip, then one column of plays. */
 export function PhoneBoard(p: PageProps) {
-  const { board, date, today, past, tz, fmt } = p;
+  const { board, books, book, setBook, date, today, past, tz, fmt } = p;
   const [f, setF] = useState<FilterState>(() => savedFiltersFor(load("flow-filters", {}), localDay()));
   const setFilters = (x: Partial<FilterState>) =>
     setF((cur) => {
@@ -75,7 +75,9 @@ export function PhoneBoard(p: PageProps) {
   }, [found, searching]);
   const games = useMemo(() => new Map((board?.games ?? []).map((g) => [g.id, g])), [board]);
 
-  const head = board ? boardHead({ board, f, past, tz, scanning: !!p.scan, onFilters: setFilters }) : null;
+  const head = board
+    ? boardHead({ board, f, past, tz, scanning: !!p.scan, onFilters: setFilters, book })
+    : null;
   const nFilters = filterCount(f);
   const narrowing = activeFilters(f);
   const resetNarrowing = () =>
@@ -86,6 +88,7 @@ export function PhoneBoard(p: PageProps) {
       watch: DEFAULT_FILTERS.watch,
       savedOnly: DEFAULT_FILTERS.savedOnly,
       goodPrice: DEFAULT_FILTERS.goodPrice,
+      onBook: DEFAULT_FILTERS.onBook,
     });
   const lastStep = p.scan?.steps.at(-1)?.text ?? "Starting scan";
 
@@ -145,7 +148,7 @@ export function PhoneBoard(p: PageProps) {
 
       {head && !searching && (
         <div className="m-stats" role="group" aria-label={past ? "How the day's plays did" : "Quick filters"}>
-          {head.tiles.map((t) => {
+          {(book && !past ? head.tiles.slice(1) : head.tiles).map((t) => {
             const body = (
               <>
                 <b className={t.tone ? `t-${t.tone}` : undefined}>{t.value}</b>
@@ -231,6 +234,7 @@ export function PhoneBoard(p: PageProps) {
                   p={x}
                   game={games.get(x.gameId)}
                   past={past}
+                  book={book}
                   fmt={fmt}
                   tz={tz}
                   onOpen={() => p.openPlay(x.id)}
@@ -311,6 +315,9 @@ export function PhoneBoard(p: PageProps) {
           setFilters(x);
         }}
         shown={plays.length}
+        books={books}
+        book={book}
+        onBook={setBook}
       />
       <CalendarSheet
         open={sheet === "date"}

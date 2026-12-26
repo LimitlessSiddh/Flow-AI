@@ -1,4 +1,4 @@
-import type { BoardGame, OddsFormat, PlayDetail } from "@flow/core";
+import { playAtBook, type BoardBook, type BoardGame, type OddsFormat, type PlayDetail } from "@flow/core";
 import { ChartLine, Check, Star, X } from "lucide-react";
 import { DetailBody, DetailNotes, playHead, usePlayActions } from "../../components/detail/PlayDetailPanel";
 import { RatingTag } from "../../components/detail/RatingTag";
@@ -17,6 +17,7 @@ interface Props {
   fmt: OddsFormat;
   tz: string;
   preferredBook: string;
+  book?: BoardBook;
   toast: (msg: string, undo?: () => void) => void;
 }
 
@@ -25,9 +26,13 @@ export function PlayScreen(props: Props) {
   const { data: p, isLoading, error } = usePlay(props.id);
   const ready = !!p && p.id === props.id;
   return (
-    <Pushed open={!!props.id} onBack={props.onBack} footer={ready ? <Actions {...props} p={p} /> : undefined}>
+    <Pushed
+      open={!!props.id}
+      onBack={props.onBack}
+      footer={ready ? <Actions {...props} p={playAtBook(p, props.book)} /> : undefined}
+    >
       {ready ? (
-        <Screen {...props} p={p} />
+        <Screen {...props} p={playAtBook(p, props.book)} />
       ) : (
         <>
           <NavBar back={props.back} onBack={props.onBack} />

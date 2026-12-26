@@ -16,9 +16,11 @@ export function PriceBox({
   disabled: boolean;
 }) {
   const mine = p.prices.find((x) => x.origin === "manual");
-  const [text, setText] = useState("");
+  // your book has another line: start the form there, so one press rates the bet you can really make
+  const other = !mine && p.at?.state === "line" ? p.at : undefined;
+  const [text, setText] = useState(other ? fmtOdds(other.odds, fmt) : "");
   const isProp = p.kind === "prop";
-  const [lineText, setLineText] = useState(isProp && p.line != null ? String(p.line) : "");
+  const [lineText, setLineText] = useState(isProp ? String(other?.line ?? p.line ?? "") : "");
   const [err, setErr] = useState<string | null>(null);
   const m = useSetPrice();
   const submit = (e: React.FormEvent) => {
@@ -40,9 +42,15 @@ export function PriceBox({
         <span className="aside">
           {mine
             ? `Using your ${preferredBook} price`
-            : p.lineSource === "estimated"
-              ? `Line estimated by Flow`
-              : `No ${preferredBook} price yet`}
+            : p.at?.state === "on"
+              ? `On ${preferredBook} at this line`
+              : other
+                ? `${preferredBook} has a different line`
+                : p.at?.state === "off"
+                  ? `Not on ${preferredBook}`
+                  : p.lineSource === "estimated"
+                    ? `Line estimated by Flow`
+                    : `No ${preferredBook} price yet`}
         </span>
       </h3>
       {!disabled && (
@@ -71,7 +79,7 @@ export function PriceBox({
             aria-invalid={!!err}
           />
           <button className="tb primary" disabled={!text.trim() || m.isPending}>
-            {mine ? "Update" : "Use this price"}
+            {mine ? "Update" : other ? "Rate this line" : "Use this price"}
           </button>
           {mine && (
             <button

@@ -1,4 +1,4 @@
-import type { BoardGame, OddsFormat, PlayDetail } from "@flow/core";
+import { playAtBook, type BoardBook, type BoardGame, type OddsFormat, type PlayDetail } from "@flow/core";
 import {
   ChartLine,
   Check,
@@ -46,6 +46,7 @@ export function PlayDetailPanel(props: {
   fmt: OddsFormat;
   tz: string;
   preferredBook: string;
+  book?: BoardBook;
   onClose: () => void;
   onDismiss: (id: string) => void;
   toast: (msg: string) => void;
@@ -65,10 +66,20 @@ export function PlayDetailPanel(props: {
           </div>
         </div>
       ) : (
-        <Detail {...props} p={p} />
+        <Detail {...props} p={playAtBook(p, props.book)} />
       )}
     </aside>
   );
+}
+
+/** Why there is no price from your book, in plain words. */
+export function noBookPrice(p: PlayDetail, title: string, fmt: OddsFormat) {
+  if (p.at?.state === "line") {
+    const side = p.side === "Over" || p.side === "Under" ? `${p.side} ` : "";
+    return `${title} has ${side}${p.at.line} at ${fmtOdds(p.at.odds, fmt)}, not this line`;
+  }
+  if (p.at?.state === "off") return `${title} doesn't list this play`;
+  return `Not checked at ${title} yet`;
 }
 
 /** Who the play is about, as the detail header names it, plus the line under the name. */
@@ -145,12 +156,15 @@ export function DetailNotes({
                 : `Price checked ${fmtTime(p.price.retrievedAt, tz)}`}
             </span>
             {!p.isPreferredBook && (
-              <span className="nobook">No {preferredBook} price, showing a backup book</span>
+              <span className="nobook">{noBookPrice(p, preferredBook, fmt)}. Showing a backup price.</span>
             )}
           </>
         ) : p.lineSource === "estimated" ? (
           <span className="nobook">
-            Flow estimated this line. Type {preferredBook}'s real line and price below.
+            {p.at ? noBookPrice(p, preferredBook, fmt) : "Flow estimated this line"}.{" "}
+            {p.at?.state === "line"
+              ? "Rate that line below."
+              : "If you see it in your app, type the line and price below."}
           </span>
         ) : (
           <span>No price found yet</span>

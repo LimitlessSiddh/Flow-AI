@@ -1,5 +1,6 @@
-import type { BoardGame, OddsFormat, PlaySummary } from "@flow/core";
+import type { BoardBook, BoardGame, OddsFormat, PlaySummary } from "@flow/core";
 import { Star } from "lucide-react";
+import { BookCell } from "../../../components/BookCell";
 import { FormTape, rowNote } from "../../../components/FormTape";
 import { resultText } from "../../../components/PlayList";
 import { TeamLogo, TeamPair } from "../../../components/TeamLogo";
@@ -25,6 +26,7 @@ export function PlayRow({
   p,
   game,
   past,
+  book,
   fmt,
   tz,
   onOpen,
@@ -33,6 +35,7 @@ export function PlayRow({
   p: PlaySummary;
   game: BoardGame | undefined;
   past: boolean;
+  book?: BoardBook;
   fmt: OddsFormat;
   tz: string;
   onOpen: () => void;
@@ -61,12 +64,17 @@ export function PlayRow({
           <span className="m-row-who">{who}</span>
           <span className="m-row-pick">
             {marketShort(p)}
-            {p.price ? (
+            {book && p.at?.state === "on" ? null : p.price ? (
               <b> · {fmtOdds(p.price.odds, fmt)}</b>
             ) : p.lineSource === "estimated" ? (
               <span className="est"> · est. line</span>
             ) : null}
           </span>
+          {book && (
+            <span className="m-row-book">
+              {book.title} <BookCell p={p} book={book} fmt={fmt} />
+            </span>
+          )}
           <span className="m-row-meta">
             {opp}
             {game ? ` · ${fmtTime(game.startTime, tz)}` : ""}

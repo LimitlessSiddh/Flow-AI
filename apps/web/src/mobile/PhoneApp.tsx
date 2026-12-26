@@ -1,6 +1,7 @@
-import type { Board, Meta, OddsFormat, PlaySummary } from "@flow/core";
+import type { Board, BoardBook, Meta, OddsFormat, PlaySummary } from "@flow/core";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useOddsFormat, useTheme, type Theme } from "../hooks/prefs";
+import { useBook } from "../hooks/book";
 import { useBoard, useMeta, usePlayState } from "../hooks/queries";
 import { useScan, type ScanProgress } from "../hooks/scan";
 import { load, save } from "../lib/store";
@@ -21,6 +22,10 @@ export interface PageProps {
   past: boolean;
   setDate: (iso: string) => void;
   board: Board | undefined;
+  /** sportsbooks Flow has checked today, and the one you bet at */
+  books: BoardBook[];
+  book: BoardBook | undefined;
+  setBook: (key: string) => void;
   boardError: Error | null;
   tz: string;
   fmt: OddsFormat;
@@ -57,7 +62,8 @@ export function PhoneApp() {
   const tz = meta?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [picked, setPicked] = useState<string | undefined>();
   const date = picked ?? today;
-  const { data: board, error: boardErr } = useBoard(date);
+  const { data: rawBoard, error: boardErr } = useBoard(date);
+  const { board, books, book, setBook } = useBook(rawBoard);
   const past = !!date && !!today && date !== today;
   const { theme, toggle: toggleTheme } = useTheme();
   const [fmt, setFmt] = useOddsFormat(meta);
@@ -115,6 +121,9 @@ export function PhoneApp() {
       setPlay(null);
     },
     board,
+    books,
+    book,
+    setBook,
     boardError: boardErr,
     tz,
     fmt,
@@ -152,7 +161,8 @@ export function PhoneApp() {
         past={past}
         fmt={fmt}
         tz={tz}
-        preferredBook={meta.preferredBook ?? "Betway"}
+        book={book}
+        preferredBook={book?.title ?? meta.preferredBook ?? "Betway"}
         toast={toast.show}
       />
       <TabBar tab={tab} onTab={go} starred={starred} />
