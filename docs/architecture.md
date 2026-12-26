@@ -25,6 +25,18 @@ Flow runs on your laptop. The frontend and backend are separate apps that share 
    news and role changes and returns strict JSON with sources, which Flow validates before saving.
 7. **Flags.** Watch labels and evidence quality are recomputed from what's stored.
 
+## Your sportsbook on the board
+
+The Board has a column for the sportsbook you bet at. `book_checks` keeps what each book listed for a play, and
+`matchOffer` in `packages/core` compares it with Flow's line on every read. There are four answers: at Flow's line,
+at another line, not listed, and not checked. "Not checked" is never shown as "not listed".
+
+- Books in The Odds API need nothing extra: the column uses the prices a scan already bought, at no extra credits.
+- Other books come from a check file: `pnpm book-check <file.json>`, or drop it in `data/book-checks` and the
+  10-minute background job loads it. The shape is `BookCheckFile` in `packages/engine/src/books.ts`.
+- The picked book's price drives Bet Value, Best first and the logged price. Flow's saved history keeps the scan's
+  own price, so the model's record doesn't depend on which book you pick.
+
 `pnpm settle` grades a past day: team markets from final scores, props from the player's game log for that date.
 It grades the board, Flow's saved history and your bets. See [record.md](record.md) for how results are kept and
 used.

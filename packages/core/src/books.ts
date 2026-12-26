@@ -24,20 +24,28 @@ export function matchOffer(line: number | null, listed: { line: number | null; o
  * uses, and Best first and the price warnings follow it, by the same rules as a price you type in. A price you
  * typed yourself always wins. The Flow Signal and Flow's own rating of the player never change here.
  */
-export function playAtBook<T extends PlaySummary | PlayDetail>(p: T, book: BoardBook | undefined): T {
+export function playAtBook<T extends PlaySummary | PlayDetail>(
+  p: T,
+  book: BoardBook | undefined,
+  startTime?: string,
+  now = new Date(),
+): T {
   if (!book) return p;
   const at = p.books?.[book.key];
-  if (p.price?.origin === "manual") return { ...p, at };
+  if (p.price?.origin === "manual" && p.price.book === book.key) return { ...p, at };
   if (at?.state !== "on") return { ...p, at, isPreferredBook: false };
   const price: PlayPrice = {
     book: book.key,
     bookTitle: book.title,
     odds: at.odds,
     line: at.line,
-    retrievedAt: book.checkedAt,
+    retrievedAt: book.checkedAt ?? "",
     origin: "book",
     implied: impliedFromAmerican(at.odds),
   };
+  const started = startTime != null && Date.parse(startTime) <= now.getTime();
+  const checked = book.checkedAt ? Date.parse(book.checkedAt) : NaN;
+  const priceAgeMinutes = startTime && checked ? (now.getTime() - checked) / 60000 : null;
   const value = betValue(p.model, at.odds);
   const out = {
     ...p,
@@ -51,12 +59,15 @@ export function playAtBook<T extends PlaySummary | PlayDetail>(p: T, book: Board
     rank: boardRank({ signal: p.signal, odds: at.odds, lineSource: "book", kind: p.kind, side: p.side }),
     watch: [
       ...p.watch.filter((r) => !isSavedPriceReason(r)),
-      ...priceWatchReasons({ odds: at.odds, priceAgeMinutes: null, started: false, signal: p.signal }),
+      ...priceWatchReasons({ odds: at.odds, priceAgeMinutes, started, signal: p.signal }),
     ],
   };
   if ("prices" in p) return { ...out, prices: [price, ...p.prices.filter((x) => x.book !== book.key)] };
   return out;
 }
 
-export const boardAtBook = (board: Board, book: BoardBook | undefined): Board =>
-  book ? { ...board, plays: board.plays.map((p) => playAtBook(p, book)) } : board;
+export function boardAtBook(board: Board, book: BoardBook | undefined, now = new Date()): Board {
+  if (!book) return board;
+  const start = new Map(board.games.map((g) => [g.id, g.startTime]));
+  return { ...board, plays: board.plays.map((p) => playAtBook(p, book, start.get(p.gameId), now)) };
+}

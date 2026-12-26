@@ -27,6 +27,9 @@ import {
   migrateTrackedPlays,
   ratingRuleReport,
   importRatings,
+  importBookCheck,
+  importWaitingChecks,
+  describeBookCheck,
   refreshRatings,
   runScan,
   type RatingsFile,
@@ -72,6 +75,9 @@ const HELP = `Flow worker
       Save full NBA 2K rosters read from 2kratings.com in a browser: { league, game, source, readAt, players }.
   pnpm rating-rule
       Check the rating rule (no Overs under 80 overall, no Unders 80+) against graded picks and Flow's plays.
+  pnpm book-check <file.json>
+      Load what a sportsbook listed, so the board can show which plays it has. Files dropped in data/book-checks
+      load by themselves within 10 minutes.
   pnpm health
       Check every data source and your research tool from this computer.
   pnpm daily-check [YYYY-MM-DD]
@@ -110,6 +116,7 @@ async function main() {
       "review",
       "fit-props",
       "report-card",
+      "book-check",
     ].includes(cmd ?? "")
   ) {
     console.log(HELP);
@@ -151,7 +158,16 @@ async function main() {
     return;
   }
 
+  if (cmd === "book-check") {
+    if (!rest[0]) throw new Error("Usage: pnpm book-check <file.json>");
+    const path = resolve(process.env.INIT_CWD ?? process.cwd(), rest[0]);
+    console.log(describeBookCheck(importBookCheck(db, JSON.parse(readFileSync(path, "utf8")))));
+    return;
+  }
+
   if (cmd === "close") {
+    for (const c of importWaitingChecks(db, cfg.bookCheckDir))
+      console.log(`${stamp()}  ${c.name}: ${c.text}`);
     const r = await closeSoonGames(db, cfg, deps, scheduled ? "schedule" : "manual");
     // the scheduler runs this every 10 minutes; only log runs that did something
     if (!scheduled || r.games)

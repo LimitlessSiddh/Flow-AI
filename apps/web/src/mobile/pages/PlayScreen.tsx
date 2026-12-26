@@ -29,10 +29,14 @@ export function PlayScreen(props: Props) {
     <Pushed
       open={!!props.id}
       onBack={props.onBack}
-      footer={ready ? <Actions {...props} p={playAtBook(p, props.book)} /> : undefined}
+      footer={
+        ready ? (
+          <Actions {...props} p={playAtBook(p, props.book, props.game(p.gameId)?.startTime)} />
+        ) : undefined
+      }
     >
       {ready ? (
-        <Screen {...props} p={playAtBook(p, props.book)} />
+        <Screen {...props} p={playAtBook(p, props.book, props.game(p.gameId)?.startTime)} />
       ) : (
         <>
           <NavBar back={props.back} onBack={props.onBack} />
@@ -54,7 +58,18 @@ export function PlayScreen(props: Props) {
   );
 }
 
-function Screen({ p, back, onBack, game, past, fmt, tz, preferredBook, toast }: Props & { p: PlayDetail }) {
+function Screen({
+  p,
+  back,
+  onBack,
+  game,
+  past,
+  fmt,
+  tz,
+  preferredBook,
+  book,
+  toast,
+}: Props & { p: PlayDetail }) {
   const g = game(p.gameId);
   const { team, name, sub } = playHead(p, g, tz);
   const { toggleStar } = usePlayActions(p, fmt, toast);
@@ -80,12 +95,26 @@ function Screen({ p, back, onBack, game, past, fmt, tz, preferredBook, toast }: 
             <span className="d-market">{marketShort(p)}</span>
             {p.kind === "prop" && <RatingTag rating={p.rating} league={p.league} />}
           </div>
-          <DetailNotes p={p} past={past} fmt={fmt} tz={tz} preferredBook={preferredBook} />
+          <DetailNotes
+            p={p}
+            past={past}
+            fmt={fmt}
+            tz={tz}
+            preferredBook={preferredBook}
+            bookTitle={book?.title}
+          />
         </div>
-        <DetailBody p={p} fmt={fmt} tz={tz} past={past} preferredBook={preferredBook} />
+        <DetailBody
+          p={p}
+          fmt={fmt}
+          tz={tz}
+          past={past}
+          preferredBook={preferredBook}
+          bookTitle={book?.title}
+        />
         <p className="m-fine">
-          Flow doesn't place bets. "I bet this" saves the play and your {preferredBook} price to My record, so
-          Flow can grade it.
+          Flow doesn't place bets. "I bet this" saves the play and your {book?.title ?? preferredBook} price
+          to My record, so Flow can grade it.
         </p>
       </div>
     </>

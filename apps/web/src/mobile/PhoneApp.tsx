@@ -63,8 +63,8 @@ export function PhoneApp() {
   const [picked, setPicked] = useState<string | undefined>();
   const date = picked ?? today;
   const { data: rawBoard, error: boardErr } = useBoard(date);
-  const { board, books, book, setBook } = useBook(rawBoard);
   const past = !!date && !!today && date !== today;
+  const { board, books, book, setBook } = useBook(rawBoard, meta, past);
   const { theme, toggle: toggleTheme } = useTheme();
   const [fmt, setFmt] = useOddsFormat(meta);
   const toast = useToast();
@@ -162,7 +162,7 @@ export function PhoneApp() {
         fmt={fmt}
         tz={tz}
         book={book}
-        preferredBook={book?.title ?? meta.preferredBook ?? "Betway"}
+        preferredBook={meta.preferredBook ?? "Betway"}
         toast={toast.show}
       />
       <TabBar tab={tab} onTab={go} starred={starred} />

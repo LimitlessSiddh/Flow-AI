@@ -95,7 +95,7 @@ export function BookPicker({
                   <Check className="ico" aria-hidden />
                   <span>
                     <b>{b.title}</b>
-                    <small>Checked {fmtTime(b.checkedAt, tz)}</small>
+                    <small>{b.checkedAt ? `Checked ${fmtTime(b.checkedAt, tz)}` : "Not checked yet"}</small>
                   </span>
                   <span className="n">
                     {n} {n === 1 ? "play" : "plays"}

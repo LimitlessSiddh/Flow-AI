@@ -66,7 +66,7 @@ export function PlayDetailPanel(props: {
           </div>
         </div>
       ) : (
-        <Detail {...props} p={playAtBook(p, props.book)} />
+        <Detail {...props} p={playAtBook(p, props.book, props.game(p.gameId)?.startTime)} />
       )}
     </aside>
   );
@@ -135,12 +135,15 @@ export function DetailNotes({
   fmt,
   tz,
   preferredBook,
+  bookTitle = preferredBook,
 }: {
   p: PlayDetail;
   past: boolean;
   fmt: OddsFormat;
   tz: string;
   preferredBook: string;
+  /** the sportsbook picked on the board */
+  bookTitle?: string;
 }) {
   return (
     <>
@@ -156,12 +159,12 @@ export function DetailNotes({
                 : `Price checked ${fmtTime(p.price.retrievedAt, tz)}`}
             </span>
             {!p.isPreferredBook && (
-              <span className="nobook">{noBookPrice(p, preferredBook, fmt)}. Showing a backup price.</span>
+              <span className="nobook">{noBookPrice(p, bookTitle, fmt)}. Showing a backup price.</span>
             )}
           </>
         ) : p.lineSource === "estimated" ? (
           <span className="nobook">
-            {p.at ? noBookPrice(p, preferredBook, fmt) : "Flow estimated this line"}.{" "}
+            {p.at ? noBookPrice(p, bookTitle, fmt) : "Flow estimated this line"}.{" "}
             {p.at?.state === "line"
               ? "Rate that line below."
               : "If you see it in your app, type the line and price below."}
@@ -207,6 +210,7 @@ function Detail({
   fmt,
   tz,
   preferredBook,
+  book,
   onClose,
   onDismiss,
   toast,
@@ -234,10 +238,17 @@ function Detail({
           </h2>
         </div>
         <div className="d-market">{marketShort(p)}</div>
-        <DetailNotes p={p} past={past} fmt={fmt} tz={tz} preferredBook={preferredBook} />
+        <DetailNotes
+          p={p}
+          past={past}
+          fmt={fmt}
+          tz={tz}
+          preferredBook={preferredBook}
+          bookTitle={book?.title}
+        />
       </div>
 
-      <DetailBody p={p} fmt={fmt} tz={tz} past={past} preferredBook={preferredBook} />
+      <DetailBody p={p} fmt={fmt} tz={tz} past={past} preferredBook={preferredBook} bookTitle={book?.title} />
       <div className="actions">
         <button className="tb" aria-pressed={p.saved} onClick={toggleStar}>
           <Star className={`ico ${p.saved ? "filled" : ""}`} />
@@ -260,8 +271,8 @@ function Detail({
           Dismiss
         </button>
         <span className="fine">
-          Flow doesn't place bets. "I bet this" saves the play and your {preferredBook} price to My Record, so
-          Flow can grade it.
+          Flow doesn't place bets. "I bet this" saves the play and your {book?.title ?? preferredBook} price
+          to My Record, so Flow can grade it.
         </span>
       </div>
     </div>
@@ -275,12 +286,15 @@ export function DetailBody({
   tz,
   past,
   preferredBook,
+  bookTitle = preferredBook,
 }: {
   p: PlayDetail;
   fmt: OddsFormat;
   tz: string;
   past: boolean;
   preferredBook: string;
+  /** the sportsbook picked on the board */
+  bookTitle?: string;
 }) {
   const winRows = [5, 8, 10].map((n) => {
     const w = p.windows.find((x) => x.n === n);
@@ -313,7 +327,7 @@ export function DetailBody({
   return (
     <>
       <ScoreCard p={p} fmt={fmt} />
-      <PriceBox p={p} fmt={fmt} preferredBook={preferredBook} disabled={past} />
+      <PriceBox p={p} fmt={fmt} preferredBook={preferredBook} bookTitle={bookTitle} disabled={past} />
 
       {p.read && (
         <div>

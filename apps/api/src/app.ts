@@ -53,7 +53,11 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
   const bookOrder = [MANUAL_BOOK, ...cfg.bookmakers];
   const base = { bookOrder, preferredBook: cfg.preferredBook, ratingRule: cfg.ratingRule };
   /** board options at this moment: price notes like "the price is 4 hours old" are judged now */
-  const opts = () => ({ ...base, now: deps.now() });
+  const opts = () => ({
+    ...base,
+    now: deps.now(),
+    myBook: db.select().from(settings).where(eq(settings.key, "book")).get()?.value,
+  });
   const today = () => localDate(deps.now(), cfg.timezone);
   let running: Promise<unknown> | null = null;
   /** Keep Flow's history in step with what the board shows (only games that haven't started change). */
@@ -93,6 +97,11 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
     const body = z
       .object({
         oddsFormat: z.enum(["american", "decimal"]).optional(),
+        /** the sportsbook picked on the board */
+        book: z
+          .string()
+          .regex(/^[a-z0-9_]{2,40}$/)
+          .optional(),
         theme: z.enum(["dark", "light", "system"]).optional(),
         /** how many plays you aim for on your final list */
         listGoal: z.coerce.number().int().min(1).max(30).transform(String).optional(),

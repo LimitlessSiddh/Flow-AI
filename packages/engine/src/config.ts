@@ -17,6 +17,8 @@ export interface Config {
   timezone: string;
   databasePath: string;
   cacheDir: string;
+  /** sportsbook check files dropped here are loaded within 10 minutes */
+  bookCheckDir: string;
   apiPort: number;
 }
 
@@ -49,6 +51,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     timezone: env.FLOW_TIMEZONE?.trim() || "America/Toronto",
     databasePath: env.DATABASE_PATH?.trim() || "data/flow.db",
     cacheDir: resolve(REPO_ROOT, "data/cache"),
+    bookCheckDir: resolve(REPO_ROOT, "data/book-checks"),
     apiPort: int(env.API_PORT, 8787),
   };
 }

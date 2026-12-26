@@ -8,16 +8,20 @@ export function PriceBox({
   p,
   fmt,
   preferredBook,
+  bookTitle,
   disabled,
 }: {
   p: PlayDetail;
   fmt: OddsFormat;
   preferredBook: string;
+  /** the sportsbook picked on the board; typed prices are always for preferredBook */
+  bookTitle: string;
   disabled: boolean;
 }) {
   const mine = p.prices.find((x) => x.origin === "manual");
+  const home = bookTitle === preferredBook;
   // your book has another line: start the form there, so one press rates the bet you can really make
-  const other = !mine && p.at?.state === "line" ? p.at : undefined;
+  const other = !mine && home && p.at?.state === "line" ? p.at : undefined;
   const [text, setText] = useState(other ? fmtOdds(other.odds, fmt) : "");
   const isProp = p.kind === "prop";
   const [lineText, setLineText] = useState(isProp ? String(other?.line ?? p.line ?? "") : "");
@@ -40,17 +44,17 @@ export function PriceBox({
       <h3>
         Prices
         <span className="aside">
-          {mine
+          {mine && home
             ? `Using your ${preferredBook} price`
             : p.at?.state === "on"
-              ? `On ${preferredBook} at this line`
-              : other
-                ? `${preferredBook} has a different line`
+              ? `On ${bookTitle} at this line`
+              : p.at?.state === "line"
+                ? `${bookTitle} has a different line`
                 : p.at?.state === "off"
-                  ? `Not on ${preferredBook}`
+                  ? `Not on ${bookTitle}`
                   : p.lineSource === "estimated"
                     ? `Line estimated by Flow`
-                    : `No ${preferredBook} price yet`}
+                    : `No ${bookTitle} price yet`}
         </span>
       </h3>
       {!disabled && (

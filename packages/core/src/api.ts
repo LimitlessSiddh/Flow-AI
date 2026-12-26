@@ -41,8 +41,8 @@ export interface PlayPrice {
 export interface BoardBook {
   key: string;
   title: string;
-  /** when Flow last looked at this book's list */
-  checkedAt: string;
+  /** when Flow last looked at this book's list; null when it hasn't yet */
+  checkedAt: string | null;
 }
 /** What a book has for a play. No entry means Flow hasn't checked the book for it, which is not the same as "off". */
 export type BookOffer =

@@ -49,8 +49,8 @@ function DesktopApp() {
   const [picked, setDate] = useState<string | undefined>();
   const date = picked ?? today;
   const { data: rawBoard, error: boardErr } = useBoard(date);
-  const { board, books, book, setBook } = useBook(rawBoard);
   const past = !!date && !!today && date !== today;
+  const { board, books, book, setBook } = useBook(rawBoard, meta, past);
 
   const [f, setF] = useState<FilterState>(() => savedFiltersFor(load("flow-filters", {}), localDay()));
   const setFilters = (p: Partial<FilterState>) =>
@@ -391,7 +391,7 @@ function DesktopApp() {
               fmt={fmt}
               tz={tz}
               book={book}
-              preferredBook={book?.title ?? meta?.preferredBook ?? "Betway"}
+              preferredBook={meta?.preferredBook ?? "Betway"}
               onClose={() => select(null)}
               onDismiss={dismiss}
               toast={showToast}

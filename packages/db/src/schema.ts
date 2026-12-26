@@ -104,6 +104,24 @@ export const prices = sqliteTable(
   (t) => [primaryKey({ columns: [t.playId, t.book] })],
 );
 
+/**
+ * What a sportsbook listed when Flow last looked, one row per play and book. An empty list means it was checked
+ * and isn't there; no row means it hasn't been checked. Whether that matches Flow's line is worked out on read,
+ * so it stays right when a line changes. No foreign key: play ids are stable, so checks outlive a rescan.
+ */
+export const bookChecks = sqliteTable(
+  "book_checks",
+  {
+    playId: text("play_id").notNull(),
+    date: text("date").notNull(),
+    book: text("book").notNull(),
+    bookTitle: text("book_title").notNull(),
+    listed: json<{ line: number | null; odds: number }[]>("listed").notNull(),
+    checkedAt: text("checked_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.playId, t.book] }), index("book_checks_date").on(t.date)],
+);
+
 export const sources = sqliteTable("sources", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   playId: text("play_id")

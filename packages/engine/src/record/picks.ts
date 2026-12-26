@@ -25,6 +25,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getPlay, type BoardOptions } from "../board.js";
+import { atMyBook } from "../books.js";
 import { playId as makePlayId } from "../ids.js";
 
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
@@ -70,8 +71,9 @@ export class PickError extends Error {}
  * unless it's already graded.
  */
 export function pickFromPlay(db: Db, playId: string, o: BoardOptions, now = new Date()): PickRow {
-  const p = getPlay(db, playId, o);
-  if (!p) throw new PickError("That play isn't on the board anymore.");
+  const seen = getPlay(db, playId, o);
+  if (!seen) throw new PickError("That play isn't on the board anymore.");
+  const p = atMyBook(db, seen, o); // log the price the board showed you
   const play = db.select().from(playsT).where(eq(playsT.id, playId)).get()!;
   const game = db.select().from(gamesT).where(eq(gamesT.id, p.gameId)).get();
   const existing = db.select().from(picksT).where(eq(picksT.playId, playId)).get();
@@ -212,7 +214,8 @@ export async function logPick(
     odds != null ? { odds, book: input.book ?? "betway" } : null;
   if (!price && existing?.odds != null) price = { odds: existing.odds, book: existing.book ?? "betway" };
   if (!price && play && (play.kind === "moneyline" || play.line === line)) {
-    const p = getPlay(db, id, o)?.price;
+    const detail = getPlay(db, id, o);
+    const p = detail && atMyBook(db, detail, o).price;
     if (p) price = { odds: p.odds, book: p.book };
   }
   const at = now.toISOString();

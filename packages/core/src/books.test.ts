@@ -59,7 +59,7 @@ describe("playAtBook", () => {
     expect(bookState(p.at)).toBe("line");
   });
   it("keeps a price you typed", () => {
-    const mine = { origin: "manual", odds: -170 } as PlaySummary["price"];
+    const mine = { book: "betway", origin: "manual", odds: -170 } as PlaySummary["price"];
     const p = playAtBook(
       play({ price: mine, books: { betway: { state: "on", line: 0.5, odds: -190 } } }),
       betway,
