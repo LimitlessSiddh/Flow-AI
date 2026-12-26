@@ -30,6 +30,9 @@ import {
   importBookCheck,
   importWaitingChecks,
   describeBookCheck,
+  describeResearch,
+  importResearch,
+  importWaitingResearch,
   refreshRatings,
   runScan,
   type RatingsFile,
@@ -78,6 +81,9 @@ const HELP = `Flow worker
   pnpm book-check <file.json>
       Load what a sportsbook listed, so the board can show which plays it has. Files dropped in data/book-checks
       load by themselves within 10 minutes.
+  pnpm research <file.json>
+      Load claims and paper bets for the Research page. Files dropped in data/research load by themselves within 10
+      minutes.
   pnpm health
       Check every data source and your research tool from this computer.
   pnpm daily-check [YYYY-MM-DD]
@@ -117,6 +123,7 @@ async function main() {
       "fit-props",
       "report-card",
       "book-check",
+      "research",
     ].includes(cmd ?? "")
   ) {
     console.log(HELP);
@@ -165,8 +172,18 @@ async function main() {
     return;
   }
 
+  if (cmd === "research") {
+    if (!rest[0]) throw new Error("Usage: pnpm research <file.json>");
+    const path = resolve(process.env.INIT_CWD ?? process.cwd(), rest[0]);
+    console.log(describeResearch(importResearch(db, JSON.parse(readFileSync(path, "utf8")))));
+    return;
+  }
+
   if (cmd === "close") {
-    for (const c of importWaitingChecks(db, cfg.bookCheckDir))
+    for (const c of [
+      ...importWaitingChecks(db, cfg.bookCheckDir),
+      ...importWaitingResearch(db, cfg.researchDir),
+    ])
       console.log(`${stamp()}  ${c.name}: ${c.text}`);
     const r = await closeSoonGames(db, cfg, deps, scheduled ? "schedule" : "manual");
     // the scheduler runs this every 10 minutes; only log runs that did something

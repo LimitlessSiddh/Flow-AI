@@ -7,6 +7,7 @@ import type {
   PlayDetail,
   RecordReport,
   RecordView,
+  Research,
   ScorecardReport,
   ScanStatus,
   StarStage,
@@ -149,4 +150,15 @@ export const api = {
   saveSettings: (
     s: Partial<{ oddsFormat: "american" | "decimal"; theme: string; book: string; listGoal: number }>,
   ) => req<{ ok: true }>("/api/settings", { method: "PUT", body: json(s) }),
+  research: () => req<Research[]>("/api/research"),
+  addClaim: (b: { claim: string; sport: string }) =>
+    req<{ id: string }>("/api/research", { method: "POST", body: json(b) }),
+  removeClaim: (id: string) =>
+    req<{ ok: true }>(`/api/research/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  addNote: (id: string, text: string) =>
+    req<{ id: number }>(`/api/research/${encodeURIComponent(id)}/notes`, {
+      method: "POST",
+      body: json({ text }),
+    }),
+  removeNote: (noteId: number) => req<{ ok: true }>(`/api/research/notes/${noteId}`, { method: "DELETE" }),
 };

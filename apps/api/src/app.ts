@@ -3,7 +3,14 @@ import { addDays, isIsoDate, localDate, LEAGUES, parseOdds } from "@flow/core";
 import { LEAGUE_STATS, STAT_LABEL } from "@flow/data";
 import { eq, scans, settings, type Db } from "@flow/db";
 import {
+  addClaim,
   addManualPlay,
+  addResearchNote,
+  ClaimSchema,
+  listResearch,
+  NoteSchema,
+  removeClaim,
+  removeResearchNote,
   clearManualPrice,
   datesSummary,
   deletePick,
@@ -347,6 +354,27 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
 
   app.delete<{ Params: { id: string } }>("/api/picks/:id", async (req, reply) =>
     deletePick(db, req.params.id) ? { ok: true } : reply.status(404).send({ error: "Pick not found" }),
+  );
+
+  app.get("/api/research", async () => listResearch(db));
+  app.post("/api/research", async (req, reply) =>
+    reply.status(201).send({ id: addClaim(db, ClaimSchema.parse(req.body), today()) }),
+  );
+  app.delete<{ Params: { id: string } }>("/api/research/:id", async (req, reply) =>
+    removeClaim(db, req.params.id)
+      ? { ok: true }
+      : reply.status(404).send({ error: "Only a claim you added that isn't tested yet can be removed" }),
+  );
+  app.post<{ Params: { id: string } }>("/api/research/:id/notes", async (req, reply) => {
+    const id = addResearchNote(db, req.params.id, NoteSchema.parse(req.body).text, today());
+    return id == null
+      ? reply.status(404).send({ error: "That claim doesn't exist" })
+      : reply.status(201).send({ id });
+  });
+  app.delete<{ Params: { id: string } }>("/api/research/notes/:id", async (req, reply) =>
+    removeResearchNote(db, Number(req.params.id))
+      ? { ok: true }
+      : reply.status(404).send({ error: "Note not found" }),
   );
 
   return app;

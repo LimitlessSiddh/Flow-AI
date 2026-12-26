@@ -1,4 +1,12 @@
-import { ChartLine, ChevronLeft, LayoutList, Star, Target, type LucideIcon } from "lucide-react";
+import {
+  ChartLine,
+  ChevronLeft,
+  FlaskConical,
+  LayoutList,
+  Star,
+  Target,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TABS, type Tab } from "./tabs";
 
@@ -11,10 +19,11 @@ const TAB_ICON: Record<Tab, LucideIcon> = {
   board: LayoutList,
   starred: Star,
   record: ChartLine,
+  research: FlaskConical,
   scorecard: Target,
 };
 
-/** The iOS tab bar: four pages, never actions. Starred carries a count, like a badge. */
+/** The iOS tab bar: five pages, never actions. Starred carries a count, like a badge. */
 export function TabBar({ tab, onTab, starred }: { tab: Tab; onTab: (t: Tab) => void; starred: number }) {
   return (
     <nav className="m-tabbar" aria-label="Pages">

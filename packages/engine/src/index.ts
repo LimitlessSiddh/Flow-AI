@@ -22,3 +22,4 @@ export * from "./drops.js";
 export * from "./record/review.js";
 export * from "./record/reportCard.js";
 export * from "./learn/propfit.js";
+export * from "./claims.js";

@@ -5,7 +5,14 @@
 import { addDays, impliedFromAmerican, localDate, MODEL_VERSION, type League } from "@flow/core";
 import type { Game, LeagueSource, Player, PlayerGame, Quote, TeamGameResult, TeamRef } from "@flow/data";
 import { openDb, picks as picksT, playHistory } from "@flow/db";
-import { importBookCheck, loadConfig, runScan, setPlayState, type ScanDeps } from "@flow/engine";
+import {
+  importBookCheck,
+  importResearch,
+  loadConfig,
+  runScan,
+  setPlayState,
+  type ScanDeps,
+} from "@flow/engine";
 
 const cfg = loadConfig();
 if (!/demo/.test(cfg.databasePath)) {
@@ -294,5 +301,65 @@ importBookCheck(db, {
   ],
 });
 importBookCheck(db, { ...look, league: "NHL", teams: ["TOR", "DET"], stats: ["shots"], offers: [] });
+
+// Made-up claims for the Research page. The running test counts last week's demo props, plus two still waiting.
+const claim = (id: string, text: string, verdict: string, finding: string, more: object) => ({
+  id: `demo-${id}`,
+  claim: `Demo: ${text}`,
+  sport: "All sports",
+  verdict,
+  started: addDays(date, -7),
+  finding,
+  answer: `${finding} Every number on this page is made up.`,
+  support: ["A made-up point for the claim."],
+  against: ["A made-up point against it."],
+  changed: "Nothing.",
+  test: [{ label: "Checked on", value: "Demo plays" }],
+  updates: [{ date: addDays(date, -7), who: "flow", text: "Demo study started." }],
+  ...more,
+});
+importResearch(db, {
+  studies: [
+    claim("overs", "Overs make money", "testing", "Too early to say.", { target: { stop: 60, full: 120 } }),
+    claim("rested", "Rested teams win more", "promising", "Rested teams won more.", {
+      headline: { value: "+6.0", label: "more wins per 100", tone: "pos" },
+      mini: { kind: "edge", value: 6 },
+      read: { sample: "400 demo games", effect: "6 more wins per 100", luck: "maybe" },
+      proof: {
+        title: "Rested teams win more",
+        how: "Take 100 games. A lit block is a win.",
+        visual: {
+          kind: "hundred",
+          base: { label: "Tired", value: 47 },
+          now: { label: "Rested", value: 53 },
+        },
+      },
+    }),
+    claim("parlays", "Parlays make money", "no_edge", "They lost the most.", {
+      headline: { value: "–$18.00", label: "per $100", tone: "neg" },
+      mini: { kind: "edge", value: -18 },
+      read: { sample: "90 demo bets", effect: "Lost $18.00 per $100", luck: "real" },
+      proof: {
+        title: "Parlays lost more than single bets",
+        how: "What you'd win or lose for every $100 bet.",
+        visual: {
+          kind: "money",
+          rows: [
+            { label: "Parlays", value: -18, low: -30, high: -6, n: 90, main: true },
+            { label: "Single bets", value: -4, n: 300 },
+          ],
+        },
+      },
+    }),
+    claim("home-dogs", "Home underdogs are underpriced", "idea", "Not tested yet.", {
+      headline: { value: "–", label: "no data yet" },
+    }),
+  ],
+  bets: [
+    ...[1, 2, 3, 4, 5, 6, 7].flatMap((d) => [0, 1, 2, 6, 7, 8].map((i) => `demo:${addDays(date, -d)}:${i}`)),
+    "demo:waiting:1",
+    "demo:waiting:2",
+  ].map((playId) => ({ research: "demo-overs", playId, odds: -110, at: `${date}T12:00:00Z` })),
+});
 
 console.log(`Seeded demo board for ${date} into ${cfg.databasePath}`);

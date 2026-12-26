@@ -105,4 +105,25 @@ describe("api", () => {
     expect(gone.statusCode).toBe(422);
     expect((await app.inject({ method: "DELETE", url: "/api/picks/nope" })).statusCode).toBe(404);
   });
+
+  it("saves research claims and notes, and checks what's sent", async () => {
+    const post = (url: string, payload: object) => app.inject({ method: "POST", url, payload });
+    const made = await post("/api/research", { claim: "  Home dogs win  ", sport: "NBA" });
+    expect(made.statusCode).toBe(201);
+    const { id } = made.json();
+    const note = await post(`/api/research/${id}/notes`, { text: "Only in January" });
+    expect(note.statusCode).toBe(201);
+    const [r] = (await app.inject("/api/research")).json();
+    expect(r).toMatchObject({ claim: "Home dogs win", verdict: "idea", started: "2026-11-27" });
+    expect(r.updates.map((u: { text: string }) => u.text)).toEqual(["Home dogs win", "Only in January"]);
+
+    expect((await post("/api/research", { claim: " ", sport: "NBA" })).statusCode).toBe(400);
+    expect((await post("/api/research", { claim: "x", sport: "Golf" })).statusCode).toBe(400);
+    expect((await post("/api/research/nope/notes", { text: "x" })).statusCode).toBe(404);
+    const drop = (url: string) => app.inject({ method: "DELETE", url });
+    expect((await drop(`/api/research/notes/${note.json().id}`)).statusCode).toBe(200);
+    expect((await drop(`/api/research/${id}`)).statusCode).toBe(200);
+    expect((await drop(`/api/research/${id}`)).statusCode).toBe(404);
+    expect((await app.inject("/api/research")).json()).toEqual([]);
+  });
 });

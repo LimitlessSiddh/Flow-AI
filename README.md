@@ -66,6 +66,7 @@ Odds show as American by default. Switch to decimal with the `-110 | 1.91` toggl
 | `pnpm record`                                               | Print your record and Flow's record                                        |
 | `pnpm picks import <file.json>`                             | Log a batch of bets from a file                                            |
 | `pnpm close`                                                | Save closing prices for games starting soon                                |
+| `pnpm research <file.json>`                                 | Load claims and paper bets for the Research page                           |
 | `pnpm health`                                               | Check every data source and your research tool                             |
 | `pnpm check`                                                | Type check, lint and test everything                                       |
 | `pnpm --filter @flow/worker seed:demo`                      | Fill `data/demo.db` with made-up games, for UI work without internet       |
@@ -94,6 +95,12 @@ Press **I bet this** on any play (or **Log a bet** on the My record page) to sav
 also saves every play it shows. While `pnpm dev` runs, it grades finished games from the box scores (on startup
 and every hour) and saves closing prices before games start. The My record page shows your record, profit at $10
 a bet, whether Flow's chances are honest, and which bet types win.
+
+## Research
+
+Every betting claim that was tested, saved like a discussion post: the verdict, the numbers behind it, what it
+changed in Flow, and your notes. Press **New claim** to save an idea to test. How studies get in, and how a running
+paper test is counted, is in [docs/record.md](docs/record.md#research-claims).
 
 ## Ground rules
 

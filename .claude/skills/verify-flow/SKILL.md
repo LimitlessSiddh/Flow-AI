@@ -1,6 +1,6 @@
 ---
 name: verify-flow
-description: Prove a Flow change works by driving a throwaway copy of the app in Chrome, on desktop and phone size, with made-up plays. Use after changing Flow's board, play detail, Starred, My record, Scorecard, phone app or API, before opening a PR, or to reproduce a UI bug. Never touches Siddh's real Flow or bets.
+description: Prove a Flow change works by driving a throwaway copy of the app in Chrome, on desktop and phone size, with made-up plays. Use after changing Flow's board, play detail, Starred, My record, Research, Scorecard, phone app or API, before opening a PR, or to reproduce a UI bug. Never touches Siddh's real Flow or bets.
 ---
 
 # Verify Flow
@@ -35,7 +35,7 @@ the code hasn't changed since `up`. `run` does this first and refuses to go on i
 
 ```sh
 node $V run all            # every journey
-node $V run board          # one journey: board, book, starred, record, scorecard, phone
+node $V run board          # one journey: board, book, starred, record, research, scorecard, phone
 node $V look "My record"   # open a page, print its roles and names, save a screenshot
 node $V look --phone       # the same at iPhone 12 Pro Max size
 ```
