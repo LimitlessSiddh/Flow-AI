@@ -395,7 +395,7 @@
 .db-h,
 .db-r {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px 110px 110px 90px 90px;
+  grid-template-columns: minmax(0, 1fr) 110px 110px 110px 90px 90px;
   gap: 12px;
   align-items: center;
   font-variant-numeric: tabular-nums;

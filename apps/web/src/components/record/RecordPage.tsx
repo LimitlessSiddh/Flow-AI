@@ -675,7 +675,10 @@ function DayBets({
               </b>
               <small>{p.league}</small>
             </span>
-            <span>{p.odds != null ? fmtOdds(p.odds, fmt) : <span className="na">Not entered</span>}</span>
+            <span>
+              {p.odds != null ? fmtOdds(p.odds, fmt) : <span className="na">Not entered</span>}
+              {p.priceLabel && <small>{p.priceLabel}</small>}
+            </span>
             <span
               title={
                 p.altFrom != null

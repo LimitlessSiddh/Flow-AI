@@ -23,6 +23,7 @@ import {
 import { STAT_LABEL, type StatKey } from "@flow/data";
 import { and, asc, eq, gte, lte, picks as picksT, playHistory, type Db } from "@flow/db";
 import { marketLabel } from "../analyze.js";
+import { bookTitles } from "../books.js";
 
 export interface RecordQuery {
   view: RecordView;
@@ -217,6 +218,7 @@ function loadHistory(db: Db, q: RecordQuery) {
 export function loadPicks(db: Db, q: Omit<RecordQuery, "view">): PickView[] {
   const where = [range(q, picksT.date)];
   if (q.league) where.push(eq(picksT.league, q.league));
+  const titles = bookTitles(db);
   return db
     .select()
     .from(picksT)
@@ -255,6 +257,10 @@ export function loadPicks(db: Db, q: Omit<RecordQuery, "view">): PickView[] {
         }),
         odds: p.odds,
         book: p.book,
+        priceLabel:
+          p.odds == null || !p.book
+            ? null
+            : `${titles.get(p.book) ?? p.book}${p.priceFrom === "close" ? " close" : ""}`,
         signal: p.signal,
         tier: p.signal == null ? null : tier(p.signal),
         estimate: p.estimate,

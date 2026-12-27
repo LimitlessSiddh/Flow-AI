@@ -204,6 +204,8 @@ export interface PickView {
   market: string;
   odds: number | null;
   book: string | null;
+  /** where the price came from, as a person says it: "Betway", "DraftKings", "DraftKings close". null without a price */
+  priceLabel: string | null;
   signal: number | null;
   tier: Tier | null;
   /** Flow's chance at your price */
