@@ -190,6 +190,28 @@ describe("My Record", () => {
     expect(kept.estimate).not.toBeNull();
   });
 
+  it("saves the board's price with every play, one at a time or from the final list", async () => {
+    for (const save of ["one", "list"] as const) {
+      const h = harness();
+      await runScan(h.db, cfg, DATE, h.deps, { research: false });
+      const shown = getBoard(h.db, DATE, o).plays;
+      expect(shown.length).toBeGreaterThan(1);
+      if (save === "one") for (const p of shown) pickFromPlay(h.db, p.id, o, h.clock.now);
+      else {
+        moveStarred(
+          h.db,
+          shown.map((p) => p.id),
+          "list",
+        );
+        logFinalList(h.db, DATE, o, h.clock.now);
+      }
+      const saved = h.db.select().from(picksT).all();
+      expect(Object.fromEntries(saved.map((p) => [p.playId, [p.odds, p.book]]))).toEqual(
+        Object.fromEntries(shown.map((p) => [p.id, [p.price!.odds, p.price!.book]])),
+      );
+    }
+  });
+
   it("keeps every play, grades it, and reports the record", async () => {
     const h = harness();
     await runScan(h.db, cfg, DATE, h.deps, { research: false });

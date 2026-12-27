@@ -243,6 +243,8 @@ export const picks = sqliteTable(
     line: real("line"),
     odds: integer("odds"), // the price you got, American. null = you didn't record it
     book: text("book"),
+    // you | flow | close (see record/pickPrices). null with no odds = still waiting for a price
+    priceFrom: text("price_from").$type<"you" | "flow" | "close">(),
     // Flow's numbers when you logged it (null when Flow had no play for this market)
     signal: integer("signal"),
     model: real("model"),

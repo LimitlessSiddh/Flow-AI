@@ -20,7 +20,9 @@ import {
   describeGradeRun,
   getRecord,
   gradeOpenPlays,
+  bookOrderOf,
   fillPickChances,
+  fillPickPrices,
   importPicks,
   loadConfig,
   MANUAL_BOOK,
@@ -69,6 +71,8 @@ const HELP = `Flow worker
       4 weeks). Prints the result; it never changes the model.
   pnpm picks chances
       Add Flow's chance to picks that have none, from the board play for the same market (redone at your line).
+  pnpm picks prices
+      Add the price Flow saved to picks that have none (same player, stat, side, line and day). Runs by itself too.
   pnpm picks import <file.json>
       Log bets from a file: { "picks": [{ "date", "league", "kind", "subject", "stat", "side", "line", "odds", "outcome" }] }
       Optional per pick: "book" (e.g. "betmgm_ca_on" when Betway had no price) and "parlay" (same id on every leg).
@@ -168,7 +172,9 @@ async function main() {
   if (cmd === "book-check") {
     if (!rest[0]) throw new Error("Usage: pnpm book-check <file.json>");
     const path = resolve(process.env.INIT_CWD ?? process.cwd(), rest[0]);
-    console.log(describeBookCheck(importBookCheck(db, JSON.parse(readFileSync(path, "utf8")))));
+    console.log(
+      describeBookCheck(importBookCheck(db, JSON.parse(readFileSync(path, "utf8")), bookOrderOf(cfg))),
+    );
     return;
   }
 
@@ -181,7 +187,7 @@ async function main() {
 
   if (cmd === "close") {
     for (const c of [
-      ...importWaitingChecks(db, cfg.bookCheckDir),
+      ...importWaitingChecks(db, cfg.bookCheckDir, bookOrderOf(cfg)),
       ...importWaitingResearch(db, cfg.researchDir),
     ])
       console.log(`${stamp()}  ${c.name}: ${c.text}`);
@@ -300,6 +306,16 @@ async function main() {
   if (cmd === "picks" && rest[0] === "chances") {
     const { filled, missing } = fillPickChances(db);
     console.log(`Added Flow's chance to ${filled} picks. ${missing} had no Flow play to work from.`);
+    return;
+  }
+
+  if (cmd === "picks" && rest[0] === "prices") {
+    const filled = fillPickPrices(db, o.bookOrder);
+    for (const p of filled)
+      console.log(
+        `  ${p.date} ${p.subject}  ${p.odds} at ${p.book}${p.from === "close" ? " (closing price)" : ""}`,
+      );
+    console.log(`Added a price to ${filled.length} picks.`);
     return;
   }
 

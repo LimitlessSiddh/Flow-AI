@@ -21,7 +21,9 @@ import { randomUUID } from "node:crypto";
 import type { Config } from "../config.js";
 import type { ScanDeps } from "../scan.js";
 import { settleDate } from "../settle.js";
+import { bookOrderOf } from "../prices.js";
 import { captureCloses, type CloseConfig } from "./close.js";
+import { fillPickPrices } from "./pickPrices.js";
 import { UNGRADED_AFTER_HOURS } from "./report.js";
 
 /** Each grading run looks back this far for plays that still have no result (late stats, postponed games). */
@@ -208,7 +210,7 @@ export async function gradeOpenPlays(
 }
 
 /**
- * Closing prices from the scheduler. Cheap when there's nothing to do: with no game starting within the
+ * Closing prices from the scheduler, then a price for any bet still missing one. Cheap when there's nothing to do: with no game starting within the
  * window it reads the database and stops, with no network call. Only runs that found games are recorded.
  */
 export async function closeSoonGames(
@@ -220,6 +222,7 @@ export async function closeSoonGames(
   let result = { games: 0, updated: 0 };
   const run = await runJob(db, "close", trigger, deps.now, async () => {
     result = await captureCloses(db, deps, cfg);
+    fillPickPrices(db, bookOrderOf(cfg), {}, deps.now());
     return { summary: result };
   });
   if (run.status === "skipped") return { ...result, skipped: true };

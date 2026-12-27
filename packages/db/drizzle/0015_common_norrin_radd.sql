@@ -1,0 +1,1 @@
+ALTER TABLE `picks` ADD `price_from` text;

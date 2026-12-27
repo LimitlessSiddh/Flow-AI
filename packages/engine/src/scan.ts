@@ -70,6 +70,7 @@ import { estimatedMarkets, pricedKey } from "./estimate.js";
 import { last10, saveDrops, type Drop } from "./drops.js";
 import { MANUAL_BOOK } from "./ids.js";
 import { minutesOld, pickPrice } from "./prices.js";
+import { fillPickPrices } from "./record/pickPrices.js";
 import { snapshotDate } from "./record/history.js";
 import { makeProvider } from "./research/cli.js";
 import type { ResearchProvider } from "./research/types.js";
@@ -430,6 +431,8 @@ export async function runScan(
     refreshFlags(db, date);
     const kept = snapshotDate(db, date, { bookOrder, preferredBook: cfg.preferredBook }, deps.now());
     step(`Saved ${kept} plays to Flow's history`);
+    const priced = fillPickPrices(db, bookOrder, { date }, deps.now()).length;
+    if (priced) step(`Found a price for ${priced} of your saved bets`);
     db.update(scans)
       .set({
         status: "done",

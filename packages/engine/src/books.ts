@@ -12,6 +12,7 @@ import {
 } from "@flow/db";
 import { z } from "zod";
 import { MANUAL_BOOK } from "./ids.js";
+import { fillPickPrices } from "./record/pickPrices.js";
 import { loadWaiting } from "./waiting.js";
 
 type CheckRow = typeof bookChecks.$inferSelect;
@@ -98,8 +99,9 @@ export const BookCheckFile = z.object({
 /**
  * Save a look at a book. Only plays the check covered are touched, so a team whose page didn't load stays
  * "Not checked" and is never called "Not listed". Games that had started are skipped: those are live prices.
+ * Bets you saved before this look, with no price, get theirs now.
  */
-export function importBookCheck(db: Db, raw: unknown) {
+export function importBookCheck(db: Db, raw: unknown, bookOrder: string[] = [MANUAL_BOOK]) {
   const f = BookCheckFile.parse(raw);
   const started = new Set(
     db
@@ -152,12 +154,13 @@ export function importBookCheck(db: Db, raw: unknown) {
         .run();
     }
   });
-  return { ...count, title: f.title, date: f.date };
+  const picksPriced = fillPickPrices(db, bookOrder, { date: f.date }).length;
+  return { ...count, picksPriced, title: f.title, date: f.date };
 }
 
 /** Load every check file waiting in the folder. */
-export const importWaitingChecks = (db: Db, dir: string) =>
-  loadWaiting(dir, (raw) => describeBookCheck(importBookCheck(db, raw)));
+export const importWaitingChecks = (db: Db, dir: string, bookOrder?: string[]) =>
+  loadWaiting(dir, (raw) => describeBookCheck(importBookCheck(db, raw, bookOrder)));
 
 export const describeBookCheck = (r: ReturnType<typeof importBookCheck>) =>
-  `${r.title} ${r.date}: ${r.on} plays at Flow's line, ${r.line} at another line, ${r.off} not listed`;
+  `${r.title} ${r.date}: ${r.on} plays at Flow's line, ${r.line} at another line, ${r.off} not listed${r.picksPriced ? `, ${r.picksPriced} of your bets priced` : ""}`;

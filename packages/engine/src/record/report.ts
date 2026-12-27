@@ -38,7 +38,7 @@ export interface RecordQuery {
 export const UNGRADED_AFTER_HOURS = 8;
 
 /** A stored row, reduced to what the record math and splits need. */
-interface Entry extends RecordRow {
+export interface Entry extends RecordRow {
   date: string;
   league: string;
   kind: string;
@@ -60,7 +60,7 @@ const asOutcome = (x: string | null) => (x as Outcome | null) ?? null;
 const sameLine = (a: number | null, b: number | null) => a === b;
 
 /** Picks as the record counts them: each parlay once, priced from its legs (see parlayResult). */
-function pickEntries(picks: PickView[]): Entry[] {
+export function pickEntries(picks: PickView[]): Entry[] {
   const single = (p: PickView): Entry => ({
     date: p.date,
     league: p.league,

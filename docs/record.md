@@ -33,6 +33,21 @@ compare old and new versions instead of mixing them.
  2, 5, 8 AM + at login (Mac scheduler), and hourly in the app ──► grade every open play from the last 7 days
 ```
 
+## A bet's price
+
+A price often reaches Flow after you save the bet: a Betway check, a price you type on the play, the closing price
+fetched before the start. So a bet saved without a price stays open for one (`record/pickPrices.ts`).
+
+- **Same bet only.** Same player, stat, side, line and day. A price at another line is never used.
+- **Order.** Betway, then your other books, then the closing price. The book is saved with the price.
+- **Before the start only.** A price a book posted after the game began is ignored.
+- **When.** At save, after a book check, after a scan, when you type a price, and every 10 minutes.
+  `pnpm picks prices` runs it by hand.
+- **Yours stays yours.** `price_from` says where a price came from. One you typed is never replaced, and one you
+  cleared stays blank. The line and the result never change.
+
+The calendar and the header count bets the way My Record does (a parlay is one bet), from the same code.
+
 ## Nightly grading with Flow closed
 
 `pnpm schedule install` sets up two macOS launchd jobs (`~/Library/LaunchAgents/com.flow.*.plist`). launchd

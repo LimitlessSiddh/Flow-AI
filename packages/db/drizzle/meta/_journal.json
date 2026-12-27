@@ -106,6 +106,13 @@
       "when": 1798324739136,
       "tag": "0014_simple_christian_walker",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1798411706027,
+      "tag": "0015_common_norrin_radd",
+      "breakpoints": true
     }
   ]
 }
