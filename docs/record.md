@@ -46,6 +46,11 @@ fetched before the start. So a bet saved without a price stays open for one (`re
 - **Yours stays yours.** `price_from` says where a price came from. One you typed is never replaced, and one you
   cleared stays blank. The line and the result never change.
 
+Threes, rebounds, assists and NHL points cost too many Odds API credits to buy for a whole slate. ESPN shows
+DraftKings' prices for them free (`espnProps.ts`, NBA and NHL; its NFL feed has no prices). Each scan saves them as a
+look at DraftKings, so Flow's lines, Signal and ranking don't move, and a bet saved at the same line gets the price.
+The 10-minute job looks again for bets still without one.
+
 The calendar and the header count bets the way My Record does (a parlay is one bet), from the same code.
 
 ## Nightly grading with Flow closed

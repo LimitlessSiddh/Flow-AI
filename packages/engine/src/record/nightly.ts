@@ -22,6 +22,7 @@ import type { Config } from "../config.js";
 import type { ScanDeps } from "../scan.js";
 import { settleDate } from "../settle.js";
 import { bookOrderOf } from "../prices.js";
+import { freePropsForOpenBets } from "../propPrices.js";
 import { captureCloses, type CloseConfig } from "./close.js";
 import { fillPickPrices } from "./pickPrices.js";
 import { UNGRADED_AFTER_HOURS } from "./report.js";
@@ -216,12 +217,13 @@ export async function gradeOpenPlays(
 export async function closeSoonGames(
   db: Db,
   cfg: CloseConfig,
-  deps: Pick<ScanDeps, "espnLines" | "odds" | "now">,
+  deps: Pick<ScanDeps, "espnLines" | "espnProps" | "odds" | "now">,
   trigger: JobTrigger,
 ): Promise<{ games: number; updated: number; skipped?: boolean }> {
   let result = { games: 0, updated: 0 };
   const run = await runJob(db, "close", trigger, deps.now, async () => {
     result = await captureCloses(db, deps, cfg);
+    await freePropsForOpenBets(db, deps, bookOrderOf(cfg));
     fillPickPrices(db, bookOrderOf(cfg), {}, deps.now());
     return { summary: result };
   });

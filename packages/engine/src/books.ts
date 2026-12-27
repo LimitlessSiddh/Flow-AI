@@ -94,7 +94,10 @@ export const BookCheckFile = z.object({
       under: American.nullable(),
     }),
   ),
+  /** false when the source may be missing players: one it doesn't list stays "Not checked", not "Not listed" */
+  complete: z.boolean().default(true),
 });
+export type BookCheck = z.infer<typeof BookCheckFile>;
 
 /**
  * Save a look at a book. Only plays the check covered are touched, so a team whose page didn't load stays
@@ -133,6 +136,7 @@ export function importBookCheck(db: Db, raw: unknown, bookOrder: string[] = [MAN
         .filter((x) => x.player === name)
         .map((x) => ({ line: x.line, odds: p.side === "Over" ? x.over : x.under }))
         .filter((x): x is { line: number; odds: number } => x.odds != null);
+      if (!listed.length && !f.complete) continue;
       count[matchOffer(p.line, listed).state]++;
       const row = {
         playId: p.id,

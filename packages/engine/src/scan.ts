@@ -66,10 +66,12 @@ import {
 import type { Config } from "./config.js";
 import { ratingRuleStatus, refreshRatings, type RatingsFetcher } from "./ratings.js";
 import { espnGameLines } from "./espnOdds.js";
+import { espnProps } from "./espnProps.js";
 import { estimatedMarkets, pricedKey } from "./estimate.js";
 import { last10, saveDrops, type Drop } from "./drops.js";
 import { MANUAL_BOOK } from "./ids.js";
 import { minutesOld, pickPrice } from "./prices.js";
+import { freePropsForDate } from "./propPrices.js";
 import { fillPickPrices } from "./record/pickPrices.js";
 import { snapshotDate } from "./record/history.js";
 import { makeProvider } from "./research/cli.js";
@@ -85,6 +87,8 @@ export interface ScanDeps {
   ratings?: RatingsFetcher;
   /** ESPN's free injury list. Left out in tests. */
   injuries?: (lg: League) => Promise<Injury[]>;
+  /** DraftKings prop prices from ESPN, free. Left out in tests. */
+  espnProps?: typeof espnProps;
 }
 
 export function defaultDeps(cfg: Config): ScanDeps {
@@ -97,6 +101,7 @@ export function defaultDeps(cfg: Config): ScanDeps {
     now: () => new Date(),
     ratings: (lg) => fetchRatings(lg),
     injuries: espnInjuries,
+    espnProps,
   };
 }
 
@@ -431,7 +436,9 @@ export async function runScan(
     refreshFlags(db, date);
     const kept = snapshotDate(db, date, { bookOrder, preferredBook: cfg.preferredBook }, deps.now());
     step(`Saved ${kept} plays to Flow's history`);
-    const priced = fillPickPrices(db, bookOrder, { date }, deps.now()).length;
+    const free = await freePropsForDate(db, deps, date, bookOrder);
+    if (free.offers) step(`Read ${free.offers} free DraftKings prop prices from ESPN`);
+    const priced = free.picksPriced + fillPickPrices(db, bookOrder, { date }, deps.now()).length;
     if (priced) step(`Found a price for ${priced} of your saved bets`);
     db.update(scans)
       .set({
