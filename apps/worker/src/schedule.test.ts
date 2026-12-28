@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { jobSpecs, plist, trimLog, type Paths } from "./schedule.js";
+import { jobSpecs, onBattery, plist, powerReminder, trimLog, type Paths } from "./schedule.js";
 
 const p: Paths = {
   node: "/opt/homebrew/bin/node",
@@ -13,7 +13,7 @@ const p: Paths = {
 
 describe("Mac background jobs", () => {
   it("grades at 2, 5 and 8 AM and at login, with absolute paths launchd can run", () => {
-    const [grade, scan, check, close] = jobSpecs(p);
+    const [grade, scan, check, power, close] = jobSpecs(p);
     const x = plist(grade!, p);
     expect(x).toContain("<key>Label</key><string>com.flow.grade</string>");
     expect(x).toContain("<string>/opt/homebrew/bin/node</string>");
@@ -32,6 +32,11 @@ describe("Mac background jobs", () => {
     expect(sc).toContain("<key>RunAtLoad</key><false/>");
     expect(sc).toContain("data/logs/scan.log");
     expect(sc).toMatch(/<key>PATH<\/key><string>[^<]*\/\.local\/bin:/);
+
+    const pw = plist(power!, p);
+    expect(pw).toContain("<key>Label</key><string>com.flow.power</string>");
+    expect(pw).toContain("<string>power-check</string>");
+    expect(pw).toContain("<key>Hour</key><integer>22</integer>");
 
     const ck = plist(check!, p);
     expect(ck).toContain("<key>Label</key><string>com.flow.check</string>");
@@ -52,5 +57,15 @@ describe("Mac background jobs", () => {
     expect(kept.length).toBeLessThanOrEqual(100);
     expect(kept.startsWith("line ")).toBe(true);
     expect(kept.endsWith("line 199\n")).toBe(true);
+  });
+});
+
+describe("plug-in reminder", () => {
+  it("reads pmset and speaks up only on battery in the evening", () => {
+    expect(onBattery("Now drawing from 'Battery Power'\n -InternalBattery-0 41%; discharging")).toBe(true);
+    expect(onBattery("Now drawing from 'AC Power'\n -InternalBattery-0 100%; charged")).toBe(false);
+    expect(powerReminder(true, 22)).toContain("Plug it in");
+    expect(powerReminder(false, 22)).toBeNull();
+    expect(powerReminder(true, 9)).toBeNull(); // a run missed overnight, done when the Mac wakes
   });
 });

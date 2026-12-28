@@ -1,4 +1,4 @@
-import { daysUntilReset, GAME_LINE_CREDITS, heldCredits, LEAGUES, localDate } from "@flow/core";
+import { daysUntilReset, GAME_LINE_CREDITS, heldCredits, LEAGUES, localDate, localHour } from "@flow/core";
 import type { OddsApi } from "@flow/data";
 import { desc, eq, isNotNull, scans, settings, type Db } from "@flow/db";
 import type { Config } from "./config.js";
@@ -68,3 +68,41 @@ export function mayBuyGameLines(db: Db, cfg: CreditConfig, now: Date, leagues: n
   const left = lastSeenCredits(db);
   return left == null || left - leagues * GAME_LINE_CREDITS >= creditsHeld(cfg, now);
 }
+
+/** The scheduled morning scan's hour. Credits for today are kept for it. */
+export const MORNING_SCAN_HOUR = 9;
+/** A scan this soon after the last one that paid for prices reuses those prices. */
+export const REPEAT_SCAN_HOURS = 3;
+/** Below this many credits, scans say so (Dec 28 2026: 46 left with 4 days to go). */
+export const LOW_CREDITS = 60;
+
+export type CreditHold = "early" | "repeat";
+
+/**
+ * Should this scan keep its hands off the Odds API? Dec 28 2026 review: scans at 12:36 AM and 1:20 AM took the
+ * day's share, so the 9 AM scan got no prop prices. Before 9 AM a scan builds the board from free sources and
+ * leaves today's credits for the morning scan. Within 3 hours of a scan that paid, a scan reuses its prices.
+ * null = it may spend as usual.
+ */
+export function creditHold(db: Db, cfg: Pick<Config, "timezone">, now: Date): CreditHold | null {
+  if (localHour(now, cfg.timezone) < MORNING_SCAN_HOUR) return "early";
+  const last = db.select().from(settings).where(eq(settings.key, BOUGHT_KEY)).get()?.value;
+  if (last && now.getTime() - Date.parse(last) < REPEAT_SCAN_HOURS * 3_600_000) return "repeat";
+  return null;
+}
+
+const BOUGHT_KEY = "odds_scan_bought_at";
+
+/** Note that a scan just paid for prices, so the next few hours of rescans reuse them. */
+export function markScanBought(db: Db, now: Date) {
+  const value = now.toISOString();
+  db.insert(settings)
+    .values({ key: BOUGHT_KEY, value })
+    .onConflictDoUpdate({ target: settings.key, set: { value } })
+    .run();
+}
+
+export const CREDIT_HOLD_TEXT: Record<CreditHold, string> = {
+  early: "Before 9 AM, so this scan keeps today's Odds API credits for the morning scan and reuses saved prices",
+  repeat: `Prices were bought less than ${REPEAT_SCAN_HOURS} hours ago, so this scan reuses them and spends no Odds API credits`,
+};

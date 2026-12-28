@@ -15,6 +15,8 @@ import { REPO_ROOT } from "@flow/db";
  * - check: right after each scheduled scan, and again at 11 AM. Looks for anything that cost good plays (a scan
  *   that never ran, games without prices, hot props cut, steady winners missing) and shows a banner if it finds
  *   something. Read-only.
+ * - power: 10 PM. If the Mac is on battery, a banner asks you to plug it in, so it can wake for the 9 AM scan
+ *   (Dec 22 to 27 2026: the scan ran on time 1 of 6 mornings, every miss on battery). Run late, it stays quiet.
  * - close: every 10 minutes while the Mac is awake. It stops straight away unless a game starts within 40
  *   minutes, and pays Odds API credits only for your own prop picks, once per game.
  */
@@ -22,6 +24,7 @@ export const LABEL_PREFIX = "com.flow";
 export const GRADE_HOURS = [2, 5, 8];
 export const SCAN_HOURS = [9];
 export const CHECK_HOURS = [11];
+export const POWER_HOURS = [22];
 export const CLOSE_EVERY_SEC = 600;
 
 export interface JobSpec {
@@ -73,6 +76,13 @@ export function jobSpecs(p: Paths): JobSpec[] {
       hours: CHECK_HOURS,
       runAtLoad: false,
       log: join(p.logDir, "check.log"),
+    },
+    {
+      label: `${LABEL_PREFIX}.power`,
+      args: [p.node, ...cli, "power-check", "--scheduled"],
+      hours: POWER_HOURS,
+      runAtLoad: false,
+      log: join(p.logDir, "power.log"),
     },
     {
       label: `${LABEL_PREFIX}.close`,
@@ -212,4 +222,21 @@ export function notify(title: string, body: string) {
   if (process.platform !== "darwin") return;
   const q = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
   spawnSync("osascript", ["-e", `display notification ${q(body)} with title ${q(title)}`]);
+}
+
+/** Is the Mac running on battery? Reads `pmset -g batt`. false off a Mac or when it can't tell. */
+export function onBattery(pmsetOutput?: string): boolean {
+  const out =
+    pmsetOutput ??
+    (process.platform === "darwin" ? (spawnSync("pmset", ["-g", "batt"], { encoding: "utf8" }).stdout ?? "") : "");
+  return /drawing from 'Battery Power'/.test(out);
+}
+
+/**
+ * The 10 PM reminder: on battery between 8 PM and midnight, ask for the charger. launchd runs a missed time when
+ * the Mac wakes, so a run at 9 AM the next day says nothing.
+ */
+export function powerReminder(battery: boolean, localHour: number): string | null {
+  if (!battery || localHour < 20) return null;
+  return "Your Mac is on battery. Plug it in and leave the lid open so tomorrow's 9 AM board builds on time.";
 }

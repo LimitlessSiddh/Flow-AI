@@ -1,5 +1,5 @@
-import { addDays, isIsoDate, LEAGUES, localDate, pickLeaks, type League } from "@flow/core";
-import { openDb, scans, eq } from "@flow/db";
+import { addDays, isIsoDate, LEAGUES, localDate, localHour, pickLeaks, type League } from "@flow/core";
+import { openDb, picks, scans, eq } from "@flow/db";
 import {
   closeSoonGames,
   defaultDeps,
@@ -43,7 +43,17 @@ import {
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { doctor } from "./doctor.js";
-import { install, jobSpecs, defaultPaths, notify, remove, status, trimLog } from "./schedule.js";
+import {
+  defaultPaths,
+  install,
+  jobSpecs,
+  notify,
+  onBattery,
+  powerReminder,
+  remove,
+  status,
+  trimLog,
+} from "./schedule.js";
 
 const HELP = `Flow worker
 
@@ -93,6 +103,8 @@ const HELP = `Flow worker
   pnpm daily-check [YYYY-MM-DD]
       Look over a day's board for anything that cost good plays: missing scans, games without prices, data that
       failed, hot props that got cut, steady winners that disappeared. Runs after the 9 AM scan and at 11 AM.
+  pnpm power-check
+      Say if the Mac is on battery. At 10 PM the Mac runs this and shows a plug-in reminder when it is.
 `;
 
 async function main() {
@@ -112,6 +124,13 @@ async function main() {
 
   if (cmd === "doctor") return doctor(cfg);
   if (cmd === "schedule") return schedule(rest[0]);
+  if (cmd === "power-check") {
+    const msg = powerReminder(onBattery(), localHour(new Date(), cfg.timezone));
+    const at = new Date().toLocaleString("en-CA", { timeZone: cfg.timezone, hour12: false });
+    console.log(`${at}  ${msg ?? "Plugged in (or outside 8 PM to midnight), so no reminder."}`);
+    if (msg && flag("--scheduled")) notify("Flow", msg);
+    return;
+  }
   if (
     ![
       "scan",
@@ -329,6 +348,8 @@ async function main() {
     // pnpm runs scripts from apps/worker; read the path from where you typed the command
     const path = resolve(process.env.INIT_CWD ?? process.cwd(), file);
     const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+    // your record before this file, for the warnings below
+    const past = db.select().from(picks).all();
     const { logged, errors } = await importPicks(db, deps.sources, raw, o);
     for (const p of logged) {
       const what =
@@ -338,7 +359,7 @@ async function main() {
             ? `spread ${p.line}`
             : p.kind;
       console.log(`  ok  ${p.date} ${p.subject} ${what}${p.outcome ? ` (${p.outcome})` : ""}`);
-      for (const leak of pickLeaks(p)) console.log(`      ! ${leak}`);
+      for (const leak of pickLeaks(p, past)) console.log(`      ! ${leak}`);
     }
     for (const e of errors) console.log(`  x   ${e}`);
     console.log(`Logged ${logged.length} picks${errors.length ? `, ${errors.length} need fixing` : ""}.`);
@@ -391,7 +412,7 @@ function schedule(action = "status") {
   if (action === "install") {
     for (const l of install()) console.log(`  ok  ${l}`);
     console.log(
-      "The board scans at 9 AM. Grading runs at 2, 5 and 8 AM (and when you log in). Closing prices every 10 minutes.",
+      "The board scans at 9 AM. Grading runs at 2, 5 and 8 AM (and when you log in). Closing prices every 10 minutes. A plug-in reminder at 10 PM if the Mac is on battery.",
     );
     return;
   }

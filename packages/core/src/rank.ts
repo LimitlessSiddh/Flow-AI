@@ -1,4 +1,4 @@
-import { impliedFromAmerican } from "./odds.js";
+import { americanToDecimal } from "./odds.js";
 import { HEAVY_FAVORITE_ODDS } from "./score.js";
 
 /**
@@ -110,25 +110,60 @@ export function historyChance(h: {
   return h.model;
 }
 
-/**
- * Patterns that cost Siddh money in the Dec 14 2026 review, said back when a pick is logged. Warnings only:
- * the pick is saved either way.
- */
-export function pickLeaks(p: {
+export interface LeakPick {
   kind: string;
   side: string | null;
   odds: number | null;
   signal: number | null;
   parlay: string | null;
-}): string[] {
+}
+
+/** A graded pick from your record. */
+export interface PastPick extends LeakPick {
+  outcome: string | null;
+}
+
+/** Groups a pick can fall in. Each is checked against your own record, so warnings follow how you really do. */
+export const LEAK_GROUPS: { label: string; has: (p: LeakPick) => boolean }[] = [
+  { label: "Parlay legs", has: (p) => !!p.parlay },
+  { label: "Prop Unders", has: (p) => p.kind === "prop" && p.side === "Under" },
+  { label: "Prop Overs", has: (p) => p.kind === "prop" && p.side === "Over" },
+  { label: "Prices +100 or longer", has: (p) => p.odds != null && p.odds >= 100 },
+  { label: "Prices -101 to -149", has: (p) => p.odds != null && p.odds <= -101 && p.odds > -150 },
+  { label: "Prices -150 to -199", has: (p) => p.odds != null && p.odds <= -150 && p.odds > -200 },
+  { label: "Prices -200 to -299", has: (p) => p.odds != null && p.odds <= -200 && p.odds > -300 },
+  { label: "Prices -300 or shorter", has: (p) => p.odds != null && p.odds <= HEAVY_FAVORITE_ODDS },
+  { label: "Signal 80-84", has: (p) => p.signal != null && p.signal >= 80 && p.signal < 85 },
+  { label: "Signal 85+", has: (p) => p.signal != null && p.signal >= 85 },
+];
+
+/** A group needs this many graded, priced picks before it can warn. Fewer is mostly luck. */
+export const MIN_PICKS_TO_WARN = 10;
+
+/**
+ * Warnings said back when a pick is logged: each group this pick is in where your own priced picks have lost
+ * money, from at least 10 of them. Built from your record each time, so a group that turns around stops warning
+ * (Dec 28 2026: prices -101 to -149 went from 17-15 to 37-20, +$108). Warnings only: the pick is saved either way.
+ */
+export function pickLeaks(p: LeakPick, past: PastPick[]): string[] {
   const out: string[] = [];
-  if (p.parlay) out.push("Parlay leg: your Dec 6 parlay legs went 7-6 and the parlay lost.");
-  if (p.kind === "prop" && p.side === "Under") out.push("Prop Under: your Unders are 4-7 so far.");
-  if (p.odds != null && p.odds <= HEAVY_FAVORITE_ODDS)
-    out.push(`Priced ${p.odds}: needs ${Math.round(impliedFromAmerican(p.odds) * 100)}% to break even.`);
-  else if (p.kind === "prop" && p.odds != null && p.odds < 0 && p.odds > -150)
-    out.push("Near-even prop price: your props from -101 to -149 went 17-15 and lost money.");
-  if (p.signal != null && p.signal >= 85)
-    out.push("Signal 85+: your picks here are 11-16 (Dec 21). Your 65-79 picks are 30-7-2.");
+  for (const g of LEAK_GROUPS) {
+    if (!g.has(p)) continue;
+    let w = 0;
+    let l = 0;
+    let units = 0;
+    for (const x of past) {
+      if (x.odds == null || (x.outcome !== "win" && x.outcome !== "loss") || !g.has(x)) continue;
+      if (x.outcome === "win") {
+        w++;
+        units += americanToDecimal(x.odds) - 1;
+      } else {
+        l++;
+        units -= 1;
+      }
+    }
+    if (w + l < MIN_PICKS_TO_WARN || units >= 0) continue;
+    out.push(`${g.label}: your priced picks here are ${w}-${l}, -$${(-units * 10).toFixed(2)} at $10 a pick.`);
+  }
   return out;
 }

@@ -119,8 +119,36 @@ describe("Odds credits", () => {
   it("lets a rescan buy fresh prices while there are credits to spare", async () => {
     const h = setup(400);
     await h.scan();
+    h.clock.now = new Date("2026-12-22T17:30:00Z");
     await h.scan();
     expect(h.calls).toEqual({ lines: 2, props: 2 });
+  });
+
+  it("reuses prices for 3 hours after a scan that bought them", async () => {
+    const h = setup(400);
+    await h.scan();
+    h.clock.now = new Date("2026-12-22T16:00:00Z"); // 2 hours later
+    const again = await h.scan();
+    expect(h.calls).toEqual({ lines: 1, props: 1 });
+    expect(again.steps.some((s) => /less than 3 hours ago/.test(s.text))).toBe(true);
+    expect(h.board().find((p) => p.kind === "prop")).toMatchObject({ odds: -115, lineSource: "book" });
+  });
+
+  it("keeps today's credits for the 9 AM scan when a scan runs earlier", async () => {
+    const h = setup(400);
+    h.clock.now = new Date("2026-12-22T05:36:00Z"); // 12:36 AM in Toronto
+    const early = await h.scan();
+    expect(h.calls).toEqual({ lines: 0, props: 0 });
+    expect(early.steps.some((s) => /Before 9 AM/.test(s.text))).toBe(true);
+    h.clock.now = new Date("2026-12-22T14:00:00Z"); // 9 AM
+    await h.scan();
+    expect(h.calls).toEqual({ lines: 1, props: 1 });
+  });
+
+  it("says when credits are low", async () => {
+    const h = setup(50);
+    const s = await h.scan();
+    expect(s.steps.some((x) => /Only \d+ Odds API credits left/.test(x.text))).toBe(true);
   });
 
   it("keeps credits for later mornings, and a rescan keeps the prices it can't buy", async () => {
@@ -147,7 +175,7 @@ describe("Odds credits", () => {
     const prop = () => h.board().find((p) => p.kind === "prop");
     expect(prop()).toMatchObject({ odds: -115, lineSource: "book" });
     for (let i = 0; i < 6; i++) {
-      h.clock.now = new Date(`2026-12-22T18:0${i}:00Z`);
+      h.clock.now = new Date(Date.parse("2026-12-22T17:01:00Z") + i * 3 * 3_600_000); // past the 3-hour reuse
       await h.scan();
     }
     expect(h.left()).toBeGreaterThanOrEqual(101); // what the 9 later mornings and the reserve need

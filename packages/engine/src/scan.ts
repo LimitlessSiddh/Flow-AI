@@ -51,7 +51,16 @@ import {
   type NewPlay,
 } from "@flow/db";
 import { randomUUID } from "node:crypto";
-import { creditMonth, creditsLeft, lastSeenCredits, mayBuyGameLines } from "./credits.js";
+import {
+  CREDIT_HOLD_TEXT,
+  creditHold,
+  creditMonth,
+  creditsLeft,
+  lastSeenCredits,
+  LOW_CREDITS,
+  markScanBought,
+  mayBuyGameLines,
+} from "./credits.js";
 import {
   marketLabel,
   missedInARow,
@@ -184,10 +193,13 @@ export async function runScan(
     // 2. Prices
     const quotes: Quote[] = [];
     const odds = deps.odds;
-    const buy = !!odds && mayBuyGameLines(db, cfg, deps.now(), new Set(upcoming.map((g) => g.league)).size);
+    const hold = odds ? creditHold(db, cfg, deps.now()) : null;
+    const buy =
+      !!odds && !hold && mayBuyGameLines(db, cfg, deps.now(), new Set(upcoming.map((g) => g.league)).size);
     // What earlier scans today paid for. A rescan reuses it wherever it doesn't buy a fresh price.
     const earlier = savedQuotes(db, date, upcoming);
-    if (odds && !buy)
+    if (hold) step(CREDIT_HOLD_TEXT[hold]);
+    else if (odds && !buy)
       step(
         "Kept the remaining Odds API credits for the month's morning scans, so this rescan reuses today's prices",
       );
@@ -236,7 +248,7 @@ export async function runScan(
         quotes.push(...earlier.filter((q) => q.kind !== "prop" && lgGames.some((g) => g.id === q.gameId)));
     }
     const repriced = new Set<string>();
-    if (odds) {
+    if (odds && !hold) {
       try {
         const left = buy ? creditsLeft(db, odds) : lastSeenCredits(db);
         const budget =
@@ -248,6 +260,7 @@ export async function runScan(
         step(`Player props failed (${msg(e)})`, "warn");
       }
     }
+    if (buy || repriced.size) markScanBought(db, deps.now());
     quotes.push(...earlier.filter((q) => q.kind === "prop" && !repriced.has(q.gameId)));
     if (!odds)
       step(
@@ -440,6 +453,12 @@ export async function runScan(
     if (free.offers) step(`Read ${free.offers} free DraftKings prop prices from ESPN`);
     const priced = free.picksPriced + fillPickPrices(db, bookOrder, { date }, deps.now()).length;
     if (priced) step(`Found a price for ${priced} of your saved bets`);
+    const creditsNow = deps.odds?.credits.remaining ?? lastSeenCredits(db);
+    if (deps.odds && creditsNow != null && creditsNow < LOW_CREDITS)
+      step(
+        `Only ${creditsNow} Odds API credits left this month. Extra rescans will reuse prices; the 9 AM scans get them first.`,
+        "warn",
+      );
     db.update(scans)
       .set({
         status: "done",
