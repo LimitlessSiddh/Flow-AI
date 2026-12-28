@@ -33,7 +33,8 @@ at another line, not listed, and not checked. "Not checked" is never shown as "n
 
 - Books in The Odds API need nothing extra: the column uses the prices a scan already bought, at no extra credits.
 - Other books come from a check file: `pnpm book-check <file.json>`, or drop it in `data/book-checks` and the
-  10-minute background job loads it. The shape is `BookCheckFile` in `packages/engine/src/books.ts`.
+  10-minute background job loads it. The shape is `BookCheckFile` in `packages/engine/src/books.ts`. Every scan
+  puts that day's checks on any new plays, and its log says when your book was last checked.
 - The picked book's price drives Bet Value, Best first and the logged price. Flow's saved history keeps the scan's
   own price, so the model's record doesn't depend on which book you pick.
 

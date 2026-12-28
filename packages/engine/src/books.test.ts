@@ -2,9 +2,9 @@ import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { games, openDb, plays, prices, type Db } from "@flow/db";
+import { eq, games, openDb, plays, prices, type Db } from "@flow/db";
 import { getBoard, setManualPrice } from "./board.js";
-import { importBookCheck, importWaitingChecks } from "./books.js";
+import { describeChecked, importBookCheck, importWaitingChecks, reapplyBookChecks } from "./books.js";
 import { pickFromPlay } from "./record/picks.js";
 
 const DATE = "2026-12-26";
@@ -142,5 +142,33 @@ describe("sportsbook checks", () => {
     expect(importWaitingChecks(db, dir).map((x) => !!x.failed)).toEqual([false, true]);
     expect(importWaitingChecks(db, dir)).toEqual([]);
     expect(readdirSync(dir).sort()).toEqual(["a.json.done", "b.json.bad"]);
+  });
+
+  it("puts the day's check on plays a rescan adds, without calling unmentioned players not listed", () => {
+    const db = setup();
+    const dir = mkdtempSync(join(tmpdir(), "flow-books-"));
+    writeFileSync(join(dir, "a.json"), JSON.stringify(file()));
+    writeFileSync(join(dir, "old.json.done"), JSON.stringify(file({ date: "2026-12-25" })));
+    writeFileSync(join(dir, "c.json.done"), "not json");
+    importWaitingChecks(db, dir);
+    const [w] = db.select().from(plays).where(eq(plays.id, "wennberg")).all();
+    db.insert(plays)
+      .values([
+        { ...w!, id: "new-smith", subject: "Will Smith", stat: "shots", line: 1.5 },
+        { ...w!, id: "new-nobody", subject: "Late Callup" },
+      ])
+      .run();
+    expect(at(db)).toMatchObject({ "new-smith": "unchecked", "new-nobody": "unchecked" });
+    const checks = reapplyBookChecks(db, dir, DATE);
+    expect(at(db)).toMatchObject({
+      wennberg: "on",
+      nobody: "off",
+      "new-smith": "on",
+      "new-nobody": "unchecked",
+    });
+    expect(readdirSync(dir).sort()).toEqual(["a.json.done", "c.json.done", "old.json.done"]);
+    const book = { key: "betway", title: "Betway" };
+    expect(describeChecked(checks, book, "America/Toronto")).toBe("Betway last checked at 5:13 PM (NHL)");
+    expect(describeChecked([], book, "America/Toronto")).toBeNull();
   });
 });

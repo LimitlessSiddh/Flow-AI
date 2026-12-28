@@ -1,3 +1,5 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { matchOffer, playAtBook, type BoardBook, type BookOffer, type PlayDetail } from "@flow/core";
 import { findByName } from "@flow/data";
 import {
@@ -184,6 +186,40 @@ export function importBookCheck(db: Db, raw: unknown, bookOrder: string[] = [MAN
 /** Load every check file waiting in the folder. */
 export const importWaitingChecks = (db: Db, dir: string, bookOrder?: string[]) =>
   loadWaiting(dir, (raw) => describeBookCheck(importBookCheck(db, raw, bookOrder)));
+
+/**
+ * Put the day's checks on the plays a scan just added, so a rescan doesn't leave them "Not checked". Reads the
+ * files and leaves them in place. A check may only have covered the plays Flow had at the time, so a player it
+ * doesn't mention stays "Not checked" here.
+ */
+export function reapplyBookChecks(db: Db, dir: string, date: string, bookOrder?: string[]) {
+  if (!existsSync(dir)) return [];
+  const checks = readdirSync(dir)
+    .filter((n) => /\.json(\.done)?$/.test(n))
+    .flatMap((n) => {
+      try {
+        const f = BookCheckFile.safeParse(JSON.parse(readFileSync(join(dir, n), "utf8")));
+        return f.success && f.data.date === date ? [f.data] : [];
+      } catch {
+        return []; // the 10-minute job reports files it can't read
+      }
+    })
+    .sort((a, b) => Date.parse(a.checkedAt) - Date.parse(b.checkedAt));
+  for (const f of checks) importBookCheck(db, { ...f, complete: false }, bookOrder);
+  return checks;
+}
+
+/** One line for the scan log: when your book was last checked today, or that it hasn't been. */
+export function describeChecked(checks: BookCheck[], book: { key: string; title: string }, timezone: string) {
+  const mine = checks.filter((c) => c.book === book.key);
+  if (!mine.length) return null;
+  const at = new Date(mine[mine.length - 1]!.checkedAt).toLocaleTimeString("en-US", {
+    timeZone: timezone,
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  return `${book.title} last checked at ${at} (${[...new Set(mine.map((c) => c.league))].join(", ")})`;
+}
 
 export const describeBookCheck = (r: ReturnType<typeof importBookCheck>) =>
   `${r.title} ${r.date}: ${r.on} plays at Flow's line, ${r.line} at another line, ${r.off} not listed${r.picksPriced ? `, ${r.picksPriced} of your bets priced` : ""}`;
