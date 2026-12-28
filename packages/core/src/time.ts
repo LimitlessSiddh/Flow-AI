@@ -19,3 +19,11 @@ export function addDays(iso: string, days: number): string {
 export function isIsoDate(s: string): boolean {
   return /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 }
+
+/** Hour of the day (0 to 23) for an instant in a time zone. */
+export function localHour(instant: Date, timeZone: string): number {
+  const h = new Intl.DateTimeFormat("en-CA", { timeZone, hour: "2-digit", hourCycle: "h23" })
+    .formatToParts(instant)
+    .find((p) => p.type === "hour")?.value;
+  return Number(h ?? 0) % 24;
+}

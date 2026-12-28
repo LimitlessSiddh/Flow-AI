@@ -44,15 +44,22 @@ describe("estimated-line chance", () => {
 });
 
 describe("pickLeaks", () => {
-  it("names each money leak from the review", () => {
-    const leaks = pickLeaks({ kind: "prop", side: "Under", odds: -120, signal: 90, parlay: "a" });
-    expect(leaks).toHaveLength(4);
-    expect(pickLeaks({ kind: "moneyline", side: null, odds: -350, signal: 70, parlay: null })[0]).toContain(
-      "78%",
-    );
+  const pick = { kind: "prop", side: "Under", odds: -120, signal: 72, parlay: null };
+  const past = (n: number, outcome: string, more: object = {}) =>
+    Array.from({ length: n }, () => ({ ...pick, outcome, ...more }));
+  it("warns only where your own priced picks lost money, from 10 or more", () => {
+    const losing = [...past(4, "win"), ...past(7, "loss")];
+    expect(pickLeaks(pick, losing)).toEqual([
+      "Prop Unders: your priced picks here are 4-7, -$36.67 at $10 a pick.",
+      "Prices -101 to -149: your priced picks here are 4-7, -$36.67 at $10 a pick.",
+    ]);
+    expect(pickLeaks(pick, losing.slice(0, 9))).toEqual([]); // too few to say
   });
-  it("says nothing about a sweet-spot pick", () => {
-    expect(pickLeaks({ kind: "moneyline", side: null, odds: -180, signal: 72, parlay: null })).toEqual([]);
+  it("stops warning once a group turns around", () => {
+    expect(pickLeaks(pick, [...past(8, "win"), ...past(4, "loss")])).toEqual([]);
+  });
+  it("leaves out unpriced and ungraded picks", () => {
+    expect(pickLeaks(pick, [...past(11, "loss", { odds: null }), ...past(11, "push")])).toEqual([]);
   });
 });
 
