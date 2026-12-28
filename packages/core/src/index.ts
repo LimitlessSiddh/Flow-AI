@@ -16,3 +16,4 @@ export * from "./propmodel.js";
 export * from "./compare.js";
 export * from "./books.js";
 export * from "./research.js";
+export * from "./climb.js";

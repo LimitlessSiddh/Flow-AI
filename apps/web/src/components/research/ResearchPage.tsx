@@ -77,7 +77,6 @@ export function ResearchPage(props: ResearchPageProps) {
   });
 
   const item = items.find((r) => r.id === open);
-  const Shell = phone ? "div" : "main";
   const dialog = adding && (
     <ClaimDialog
       onClose={() => setAdding(false)}
@@ -91,9 +90,9 @@ export function ResearchPage(props: ResearchPageProps) {
   );
   if (item)
     return (
-      <Shell className={phone ? "rs phone" : "wrap rs"}>
+      <div className={phone ? "rs phone" : "rs"}>
         <Post key={item.id} r={item} phone={phone} onBack={() => setOpen(null)} onNote={props.onNote} />
-      </Shell>
+      </div>
     );
 
   const count = (v: ResearchVerdict) => items.filter((r) => r.verdict === v).length;
@@ -113,7 +112,7 @@ export function ResearchPage(props: ResearchPageProps) {
   );
   const toggle = (v: ResearchVerdict) => () => setFilter(filter === v ? null : v);
   return (
-    <Shell className={phone ? "rs phone" : "wrap rs"}>
+    <div className={phone ? "rs phone" : "rs"}>
       {phone ? (
         <>
           <LargeTitle
@@ -204,7 +203,7 @@ export function ResearchPage(props: ResearchPageProps) {
         </div>
       )}
       {dialog}
-    </Shell>
+    </div>
   );
 }
 

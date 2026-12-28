@@ -1,0 +1,708 @@
+/* The climb: one scene, one instruction, then the bets behind it.
+   The mountain is cool grey facets on Flow's own background. Cyan is the route climbed and the sun behind the peak,
+   cut into slats like the segment meters on Research. Mint and rose stay for money up and down. */
+.rt-switch {
+  margin-top: 16px;
+}
+.rt.phone > .m-seg {
+  margin-bottom: 14px;
+}
+
+.cl {
+  --rock-1: #333c47;
+  --rock-2: #262d36;
+  --rock-3: #161b21;
+  --rock-far: #0c0f13;
+  --rock-snow: #e4eaee;
+  --rock-snow-far: #8d98a3;
+  --tower: #11151a;
+  --lit: color-mix(in srgb, var(--accent) 70%, transparent);
+  --sun: 0.62;
+  padding-bottom: 56px;
+}
+:root[data-theme="light"] .cl {
+  --rock-1: #c6ced5;
+  --rock-2: #b3bdc6;
+  --rock-3: #94a1ac;
+  --rock-far: #edf0f2;
+  --rock-snow: #e4eaef;
+  --rock-snow-far: #ccd5dc;
+  --tower: #e1e6ea;
+  --lit: #ffffff;
+  --sun: 0.3;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .cl {
+    --rock-1: #c6ced5;
+    --rock-2: #b3bdc6;
+    --rock-3: #94a1ac;
+    --rock-far: #edf0f2;
+    --rock-snow: #e4eaef;
+    --rock-snow-far: #ccd5dc;
+    --tower: #e1e6ea;
+    --lit: #ffffff;
+    --sun: 0.3;
+  }
+}
+.cl h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.cl .pos {
+  color: var(--pos);
+}
+.cl .neg {
+  color: var(--neg);
+}
+.cl .watch {
+  color: var(--watch);
+}
+.cl .linkbtn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.cl .linkbtn:hover {
+  color: var(--fg);
+}
+
+/* Scene */
+.cl-hero {
+  position: relative;
+  height: clamp(440px, 58vh, 600px);
+  overflow: hidden;
+}
+.cl-now {
+  position: absolute;
+  z-index: 1;
+  top: 34px;
+  left: 0;
+  max-width: 480px;
+}
+.cl-now p {
+  margin: 0;
+  color: var(--fg-2);
+  font-size: 16px;
+  text-wrap: pretty;
+}
+.cl-now .cl-lvl {
+  color: var(--accent);
+  font-weight: 600;
+}
+.cl-now h2 {
+  margin: 6px 0 10px;
+  font-family: var(--f-brand);
+  font-size: clamp(30px, 3.2vw, 42px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.cl-now .tb {
+  height: 40px;
+  margin-top: 18px;
+  padding: 0 16px;
+}
+.cl-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 9% 91%, transparent);
+  mask: linear-gradient(90deg, transparent, #000 9% 91%, transparent);
+}
+.cl-sun {
+  fill: var(--accent);
+  opacity: var(--sun);
+}
+.cl-far {
+  fill: var(--rock-far);
+}
+.cl-tower {
+  fill: var(--tower);
+}
+.cl-lit {
+  fill: var(--lit);
+}
+.cl-haze-0 {
+  stop-color: var(--bg);
+  stop-opacity: 0;
+}
+.cl-haze-1 {
+  stop-color: var(--bg);
+  stop-opacity: 0.9;
+}
+.cl-face {
+  fill: var(--rock-2);
+}
+.cl-shade {
+  fill: var(--rock-3);
+}
+.cl-cut.hi {
+  fill: var(--rock-1);
+}
+.cl-cut.lo {
+  fill: var(--rock-2);
+  opacity: 0.55;
+}
+.cl-snow {
+  fill: var(--rock-snow);
+}
+.cl-snow.far {
+  fill: var(--rock-snow-far);
+}
+.cl-ground {
+  fill: var(--bg);
+}
+.cl-way {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 2.5;
+  stroke-dasharray: 2 9;
+  stroke-linecap: round;
+  opacity: 0.6;
+}
+.cl-done {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 1;
+}
+.cl-pole {
+  stroke: var(--fg);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.cl-flag {
+  fill: var(--accent);
+}
+.cl-goal {
+  fill: var(--fg);
+  font: 600 22px var(--f-brand);
+  letter-spacing: -0.03em;
+}
+
+/* Camps */
+.cl-camp {
+  cursor: pointer;
+  outline: none;
+}
+.cl-camp .hit {
+  fill: transparent;
+}
+.cl-camp .dot {
+  fill: var(--bg);
+  stroke: var(--fg-2);
+  stroke-width: 1.5;
+  transition: fill 150ms var(--ease);
+}
+.cl-camp text {
+  fill: var(--fg);
+  font: 600 14px var(--f-ui);
+}
+.cl-camp:hover .dot {
+  stroke: var(--fg);
+  fill: var(--line-2);
+}
+.cl-camp:focus-visible .hit {
+  stroke: var(--accent);
+  stroke-width: 2.5;
+}
+.cl-camp.past {
+  color: var(--accent-ink);
+}
+.cl-camp.past .dot {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.cl-camp.next .dot,
+.cl-camp[aria-pressed="true"] .dot {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.cl-camp .cl-reach {
+  fill: var(--fg);
+  stroke: var(--bg);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font: 600 18px var(--f-ui);
+}
+
+/* The climber */
+.cl-me {
+  color: var(--bg);
+  pointer-events: none;
+}
+.cl-me .body {
+  fill: var(--fg);
+}
+.cl-me .pulse {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.cl-me .tag {
+  fill: var(--fg);
+}
+.cl-me .tag-t {
+  fill: var(--bg);
+  font: 600 17px var(--f-ui);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cl-done {
+    animation: cl-climb 1.1s var(--ease) both;
+  }
+  .cl-me .pulse {
+    animation: cl-pulse 2.4s ease-out infinite;
+  }
+}
+@keyframes cl-climb {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes cl-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+/* Level bar */
+.cl-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.cl-bar {
+  padding: 18px 0 22px;
+  border-block: 1px solid var(--line);
+  font-size: 15px;
+}
+.cl-bar b {
+  font-weight: 600;
+}
+.cl-bar .dim {
+  color: var(--fg-2);
+  font-size: 13.5px;
+}
+.cl-meter {
+  --cut: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 12px);
+  display: block;
+  height: 14px;
+  margin: 10px 2px;
+  overflow: hidden;
+  background: var(--miss);
+  transform: skewX(-14deg);
+  -webkit-mask: var(--cut);
+  mask: var(--cut);
+}
+.cl-meter i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 500ms var(--ease);
+}
+
+/* Money and parlays */
+.cl-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 56px;
+  padding-block: 28px 36px;
+}
+.cl-cols > :first-child {
+  position: sticky;
+  top: 84px;
+  align-self: start;
+}
+.cl-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 34px;
+}
+.cl-h span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.cl-chart {
+  position: relative;
+  height: 236px;
+  margin-top: 12px;
+  touch-action: pan-y;
+}
+.cl-chart svg {
+  display: block;
+  overflow: visible;
+}
+.cl-chart text {
+  fill: var(--muted);
+  font: 500 13px var(--f-ui);
+}
+.cl-chart .goal-t {
+  fill: var(--fg-2);
+}
+.cl-chart .floor {
+  stroke: var(--line-2);
+}
+.cl-chart .goal {
+  stroke: var(--fg-2);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 6;
+  stroke-linecap: round;
+}
+.cl-chart .area {
+  fill: var(--accent);
+  opacity: 0.12;
+}
+.cl-chart .line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.cl-chart .rule {
+  stroke: var(--line-2);
+}
+.cl-chart circle {
+  fill: var(--fg);
+  stroke: var(--bg);
+  stroke-width: 2;
+}
+.cl-chart circle.won {
+  fill: var(--pos);
+}
+.cl-chart circle.lost {
+  fill: var(--neg);
+}
+.cl-tip {
+  position: absolute;
+  display: grid;
+  padding-left: 14px;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.cl-tip.flip {
+  padding: 0 14px 0 0;
+  text-align: right;
+  transform: translateX(-100%);
+}
+.cl-tip b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.cl-tip span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.cl-fix {
+  margin-top: 14px;
+}
+.cl-log,
+.cl-legs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cl-log {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+}
+/* A bet slip: legs on top, a tear line, then the money */
+.cl-slip {
+  --notch: 7px;
+  position: relative;
+  padding: 16px 18px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--raise);
+}
+.cl .cl-slip {
+  color: var(--fg);
+}
+.cl-slip .foot .tb {
+  margin-right: -8px;
+}
+.cl-mult {
+  font: 600 20px/1 var(--f-brand);
+  letter-spacing: -0.04em;
+}
+.cl-slip.pos :is(.cl-legs .ico, .ret, .cl-res) {
+  color: var(--pos);
+}
+.cl-slip.neg :is(.cl-mult, .ret) {
+  color: var(--muted);
+}
+.cl-slip.neg .cl-res {
+  color: var(--neg);
+}
+.cl-pay {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin: 16px -18px 0;
+  padding: 14px 18px 12px;
+  border-top: 1px dashed var(--line-2);
+}
+/* the two half circles cut out of the slip's edges */
+.cl-pay::before,
+.cl-pay::after {
+  content: "";
+  position: absolute;
+  top: calc(-1 * var(--notch) - 1px);
+  left: -1px;
+  width: var(--notch);
+  height: calc(2 * var(--notch));
+  border: 1px solid var(--line-2);
+  border-left: 0;
+  border-radius: 0 var(--notch) var(--notch) 0;
+  background: var(--bg);
+}
+.cl-pay::after {
+  right: -1px;
+  left: auto;
+  transform: scaleX(-1);
+}
+.cl-pay > :last-child {
+  text-align: right;
+}
+.cl-pay dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.cl-pay dd {
+  margin: 3px 0 0;
+  font: 600 18px/1.2 var(--f-brand);
+  letter-spacing: -0.03em;
+}
+.cl-count {
+  display: flex;
+  justify-content: space-between;
+}
+.cl-count b {
+  color: var(--accent);
+  font-weight: 600;
+}
+.cl-legs {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  color: var(--fg);
+  font-size: 14.5px;
+}
+.cl-legs li {
+  display: flex;
+  gap: 9px;
+  overflow-wrap: anywhere;
+}
+.cl-legs .ico {
+  margin-top: 3px;
+  color: var(--muted);
+}
+.cl-row.foot {
+  align-items: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.cl-res {
+  color: var(--fg-2);
+  font-weight: 600;
+}
+.cl-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.cl-acts .tb {
+  justify-content: center;
+  border: 1px solid var(--line-2);
+  color: var(--fg);
+}
+.cl-log > .cl-move {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.cl-move span {
+  display: grid;
+  flex: 1;
+}
+.cl-move b {
+  font-weight: 600;
+}
+.cl-move small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.cl-more {
+  margin-top: 14px;
+}
+
+/* Three ways up */
+.cl-ways {
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+.cl-ways > p {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.cl-table {
+  margin-top: 10px;
+}
+.cl-table > div {
+  display: grid;
+  grid-template-columns: 170px 150px minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-2);
+}
+.cl-table b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.cl-table small {
+  margin-left: 8px;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.cl-table .head {
+  padding-block: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* Dialogs */
+.cl-dlg textarea {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+.cl-dlg textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  border-color: transparent;
+}
+.cl-dlg p {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .cl-cols {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+  .cl-cols > :first-child {
+    position: static;
+  }
+  .cl-hero {
+    display: grid;
+    height: auto;
+    overflow: visible;
+  }
+  .cl-now {
+    position: static;
+    max-width: none;
+    padding-top: 22px;
+  }
+  .cl-now h2 {
+    margin-block: 4px 6px;
+  }
+  .cl-now .tb {
+    width: 100%;
+    height: 48px;
+    justify-content: center;
+    font-size: 16px;
+  }
+  .cl-scene {
+    position: static;
+    height: 450px;
+  }
+  .cl-table .head {
+    display: none;
+  }
+  .cl-table > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 4px 16px;
+  }
+  .cl-table > div > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Phone: full-bleed scene and thumb-size controls */
+.rt.phone .cl-scene {
+  width: calc(100% + 2 * var(--m-pad));
+  margin-inline: calc(-1 * var(--m-pad));
+  -webkit-mask: none;
+  mask: none;
+}
+.cl-stats {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+  padding-block: 12px;
+  border-block: 1px solid var(--line);
+}
+.cl-stats dt {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.cl-stats dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.rt.phone .cl h2 {
+  font-size: 18px;
+}
+.rt.phone .cl-now h2 {
+  font-size: 29px;
+}
+.rt.phone .cl .tb {
+  min-width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+.rt.phone .cl .tb:not(.icon) {
+  padding: 0 14px;
+}
+.rt.phone .cl .linkbtn {
+  min-height: 44px;
+}
+.rt.phone .cl-dlg :is(input, textarea) {
+  font-size: 16px;
+}
+.rt.phone .cl-dlg input,
+.rt.phone .cl-dlg .tabs button {
+  height: 44px;
+}

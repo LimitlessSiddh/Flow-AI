@@ -4,9 +4,21 @@ import { LEAGUE_STATS, STAT_LABEL } from "@flow/data";
 import { eq, scans, settings, type Db } from "@flow/db";
 import {
   addClaim,
+  addClimbBet,
   addManualPlay,
   addResearchNote,
   ClaimSchema,
+  ClimbBalanceSchema,
+  ClimbBetSchema,
+  ClimbError,
+  ClimbMoveSchema,
+  ClimbSettleSchema,
+  correctClimbBalance,
+  getClimb,
+  moveClimb,
+  removeClimbEntry,
+  settleClimbBet,
+  updateClimbBet,
   listResearch,
   NoteSchema,
   removeClaim,
@@ -74,7 +86,7 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof z.ZodError)
       return reply.status(400).send({ error: err.issues[0]?.message ?? "Bad request" });
-    if (err instanceof ManualPlayError || err instanceof PickError)
+    if (err instanceof ManualPlayError || err instanceof PickError || err instanceof ClimbError)
       return reply.status(422).send({ error: err.message });
     app.log.error(err);
     return reply.status(500).send({ error: "Something went wrong on the server." });
@@ -377,6 +389,36 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
     removeResearchNote(db, Number(req.params.id))
       ? { ok: true }
       : reply.status(404).send({ error: "Note not found" }),
+  );
+
+  // The climb. Every change answers with the climb worked out again, so the page never shows an old balance.
+  const ClimbId = z.object({ id: z.coerce.number().int().positive() });
+  const climbGone = { error: "That line isn't in the log anymore" };
+  app.get("/api/climb", async () => getClimb(db));
+  app.post("/api/climb/bets", async (req, reply) => {
+    addClimbBet(db, ClimbBetSchema.parse(req.body), today());
+    return reply.status(201).send(getClimb(db));
+  });
+  app.put("/api/climb/bets/:id", async (req, reply) =>
+    updateClimbBet(db, ClimbId.parse(req.params).id, ClimbBetSchema.parse(req.body), today(), deps.now())
+      ? getClimb(db)
+      : reply.status(404).send(climbGone),
+  );
+  app.patch("/api/climb/bets/:id", async (req, reply) =>
+    settleClimbBet(db, ClimbId.parse(req.params).id, ClimbSettleSchema.parse(req.body), deps.now())
+      ? getClimb(db)
+      : reply.status(404).send(climbGone),
+  );
+  app.post("/api/climb/moves", async (req, reply) => {
+    moveClimb(db, ClimbMoveSchema.parse(req.body), today());
+    return reply.status(201).send(getClimb(db));
+  });
+  app.put("/api/climb/balance", async (req) => {
+    correctClimbBalance(db, ClimbBalanceSchema.parse(req.body), today());
+    return getClimb(db);
+  });
+  app.delete("/api/climb/log/:id", async (req, reply) =>
+    removeClimbEntry(db, ClimbId.parse(req.params).id) ? getClimb(db) : reply.status(404).send(climbGone),
   );
 
   return app;

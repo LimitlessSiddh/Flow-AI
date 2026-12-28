@@ -9,7 +9,7 @@ import { Filters } from "./components/Filters";
 import { GameRail } from "./components/GameRail";
 import { Header, type View } from "./components/Header";
 import { RecordPage } from "./components/record/RecordPage";
-import { ResearchView } from "./components/research/ResearchView";
+import { ResearchTab } from "./components/research/ResearchTab";
 import { ScorecardPage } from "./components/scorecard/ScorecardPage";
 import { StarredPage } from "./components/starred/StarredPage";
 import { PlayList } from "./components/PlayList";
@@ -289,7 +289,7 @@ function DesktopApp() {
         </div>
       )}
       {view === "record" && meta && <RecordPage meta={meta} fmt={fmt} toast={showToast} />}
-      {view === "research" && <ResearchView toast={showToast} />}
+      {view === "research" && <ResearchTab toast={showToast} />}
       {view === "scorecard" && meta && <ScorecardPage meta={meta} fmt={fmt} />}
       {view === "starred" &&
         (board && meta && date ? (

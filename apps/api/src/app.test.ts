@@ -126,4 +126,34 @@ describe("api", () => {
     expect((await drop(`/api/research/${id}`)).statusCode).toBe(404);
     expect((await app.inject("/api/research")).json()).toEqual([]);
   });
+
+  it("runs the climb: a bet, its result, a level up and an undo", async () => {
+    const send = (method: "POST" | "PUT" | "PATCH" | "DELETE", url: string, payload?: object) =>
+      app.inject({ method, url, payload });
+    const bet = {
+      date: "2026-11-27",
+      stake: 1000,
+      pays: 20000,
+      result: "open",
+      legs: ["Demo Skater over 2.5"],
+    };
+    const made = await send("POST", "/api/climb/bets", bet);
+    expect(made.statusCode).toBe(201);
+    expect(made.json()).toMatchObject({ level: 1, balance: 1000, riding: 1000 });
+    const { id } = made.json().entries[0];
+    expect((await send("POST", "/api/climb/moves", { to: "up" })).statusCode).toBe(422);
+    expect((await send("PATCH", `/api/climb/bets/${id}`, { result: "won" })).json().state).toBe("up");
+    const up = (await send("POST", "/api/climb/moves", { to: "up" })).json();
+    expect(up).toMatchObject({ level: 2, balance: 15000, cashedOut: 5000 });
+    const undone = await send("DELETE", `/api/climb/log/${up.entries[0].id}`);
+    expect(undone.json()).toMatchObject({ level: 1, balance: 20000 });
+    const fixed = await send("PUT", "/api/climb/balance", { balance: 9650 });
+    expect(fixed.json().balance).toBe(9650);
+    expect((await app.inject("/api/climb")).json()).toEqual(fixed.json());
+
+    expect((await send("POST", "/api/climb/bets", { ...bet, date: "2026-11-28" })).statusCode).toBe(422);
+    expect((await send("POST", "/api/climb/bets", { ...bet, legs: [] })).statusCode).toBe(400);
+    expect((await send("PUT", "/api/climb/bets/999", bet)).statusCode).toBe(404);
+    expect((await send("DELETE", "/api/climb/log/nope")).statusCode).toBe(400);
+  });
 });

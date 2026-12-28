@@ -1,5 +1,8 @@
 import type {
   Board,
+  Climb,
+  ClimbBet,
+  ClimbResult,
   DaySummary,
   Meta,
   Outcome,
@@ -161,4 +164,14 @@ export const api = {
       body: json({ text }),
     }),
   removeNote: (noteId: number) => req<{ ok: true }>(`/api/research/notes/${noteId}`, { method: "DELETE" }),
+  climb: () => req<Climb>("/api/climb"),
+  addClimbBet: (b: ClimbBet) => req<Climb>("/api/climb/bets", { method: "POST", body: json(b) }),
+  updateClimbBet: (id: number, b: ClimbBet) =>
+    req<Climb>(`/api/climb/bets/${id}`, { method: "PUT", body: json(b) }),
+  settleClimbBet: (id: number, result: ClimbResult) =>
+    req<Climb>(`/api/climb/bets/${id}`, { method: "PATCH", body: json({ result }) }),
+  moveClimb: (to: "up" | "down") => req<Climb>("/api/climb/moves", { method: "POST", body: json({ to }) }),
+  setClimbBalance: (balance: number) =>
+    req<Climb>("/api/climb/balance", { method: "PUT", body: json({ balance }) }),
+  removeClimbEntry: (id: number) => req<Climb>(`/api/climb/log/${id}`, { method: "DELETE" }),
 };

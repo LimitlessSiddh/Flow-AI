@@ -6,9 +6,12 @@ import { addDays, impliedFromAmerican, localDate, MODEL_VERSION, type League } f
 import type { Game, LeagueSource, Player, PlayerGame, Quote, TeamGameResult, TeamRef } from "@flow/data";
 import { openDb, picks as picksT, playHistory } from "@flow/db";
 import {
+  addClimbBet,
+  getClimb,
   importBookCheck,
   importResearch,
   loadConfig,
+  moveClimb,
   runScan,
   setPlayState,
   type ScanDeps,
@@ -375,5 +378,33 @@ importResearch(db, {
     "demo:waiting:2",
   ].map((playId) => ({ research: "demo-overs", playId, odds: -110, at: `${date}T12:00:00Z` })),
 });
+
+// A made-up climb: level 1 done, a few days into level 2, one parlay still open.
+const parlay = (daysAgo: number, stake: number, pays: number, result: "open" | "won" | "lost") =>
+  addClimbBet(
+    db,
+    {
+      date: addDays(date, -daysAgo),
+      stake: stake * 100,
+      pays: pays * 100,
+      result,
+      legs: ["Demo Skater under 0.5 points", "Demo Wing under 1.5 shots"],
+      note: null,
+    },
+    date,
+  );
+if (!getClimb(db).entries.length) {
+  parlay(9, 10, 46, "won");
+  parlay(8, 10, 44, "lost");
+  parlay(7, 10, 45, "won");
+  parlay(6, 10, 48, "won");
+  parlay(5, 10, 45, "won");
+  parlay(4, 10, 47, "won");
+  parlay(3, 10, 45, "won");
+  moveClimb(db, { to: "up" }, addDays(date, -3));
+  parlay(2, 15, 66, "lost");
+  parlay(1, 15, 70, "won");
+  parlay(0, 15, 68, "open");
+}
 
 console.log(`Seeded demo board for ${date} into ${cfg.databasePath}`);

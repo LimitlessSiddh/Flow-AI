@@ -1,5 +1,15 @@
-import type { Research, ResearchVerdict } from "@flow/core";
-import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { ClimbEntry, ClimbResult, Research, ResearchVerdict } from "@flow/core";
+import { sql } from "drizzle-orm";
+import {
+  check,
+  index,
+  integer,
+  primaryKey,
+  real,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 /** Everything on a claim's page that isn't a column. Same shape as `Research` in core. */
 export type ResearchBody = Pick<Research, "finding" | "answer" | "support" | "against" | "changed" | "test"> &
@@ -431,3 +441,41 @@ export const researchBets = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.researchId, t.playId] })],
 );
+
+/**
+ * The climb's log: parlays, level changes and balance corrections, in one table because their order matters.
+ * The balance and level are never stored; `climbFrom` in core works them out. Money is in whole cents.
+ */
+export const climbLog = sqliteTable(
+  "climb_log",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    type: text("type").$type<ClimbEntry["type"]>().notNull(),
+    date: text("date").notNull(),
+    // bets
+    stake: integer("stake"),
+    pays: integer("pays"),
+    result: text("result").$type<ClimbResult>(),
+    legs: json<string[]>("legs"),
+    note: text("note"),
+    // level changes: the level being left
+    level: integer("level"),
+    // cash = money taken out, adjust = the correction, up or down
+    amount: integer("amount"),
+    createdAt: text("created_at").notNull().$defaultFn(now),
+    updatedAt: text("updated_at").notNull().$defaultFn(now),
+  },
+  (t) => [
+    index("climb_log_date").on(t.date),
+    check(
+      "climb_log_shape",
+      sql`case ${t.type}
+        when 'bet' then ${t.stake} > 0 and ${t.pays} is not null and ${t.result} in ('open', 'won', 'lost') and ${t.legs} is not null
+        when 'cash' then ${t.level} is not null and ${t.amount} is not null
+        when 'drop' then ${t.level} is not null
+        when 'adjust' then ${t.amount} is not null
+        else 0 end`,
+    ),
+  ],
+);
+export type ClimbRow = typeof climbLog.$inferSelect;

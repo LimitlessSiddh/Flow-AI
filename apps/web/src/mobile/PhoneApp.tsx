@@ -1,6 +1,6 @@
 import type { Board, BoardBook, Meta, OddsFormat, PlaySummary } from "@flow/core";
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ResearchView } from "../components/research/ResearchView";
+import { ResearchTab } from "../components/research/ResearchTab";
 import { useOddsFormat, useTheme, type Theme } from "../hooks/prefs";
 import { useBook } from "../hooks/book";
 import { useBoard, useMeta, usePlayState } from "../hooks/queries";
@@ -149,7 +149,7 @@ export function PhoneApp() {
         ) : tab === "record" ? (
           <PhoneRecord {...props} />
         ) : tab === "research" ? (
-          <ResearchView phone toast={toast.show} />
+          <ResearchTab phone toast={toast.show} />
         ) : tab === "scorecard" ? (
           <PhoneScorecard {...props} />
         ) : (
