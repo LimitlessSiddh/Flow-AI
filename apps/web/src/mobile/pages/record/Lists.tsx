@@ -129,30 +129,32 @@ export function Bets({
   );
 }
 
+/** Three lines: who, the bet, then the price with the whole width to itself. Nothing is cut off with dots. */
 function BetRow({ p, fmt, onEdit }: { p: PickView; fmt: OddsFormat; onEdit: () => void }) {
   const res = p.outcome ? RESULT[p.outcome]! : null;
+  const prop = p.kind === "prop";
   const facts = [
-    p.league,
     p.odds != null ? [fmtOdds(p.odds, fmt), p.priceLabel].filter(Boolean).join(" ") : "No price",
-    p.estimate != null ? `Flow ${pct0(p.estimate)}${p.altFrom != null ? " at your line" : ""}` : null,
-    p.closeOdds != null && p.closeOdds !== p.odds ? `closed ${fmtOdds(p.closeOdds, fmt)}` : null,
-  ].filter(Boolean);
+    p.estimate != null ? `Flow ${pct0(p.estimate)}${p.altFrom != null ? " your line" : ""}` : null,
+    // clv is null when the closing price was for another line, so it can't be read against this bet
+    p.closeOdds != null && p.clv != null && p.closeOdds !== p.odds
+      ? `close ${fmtOdds(p.closeOdds, fmt)}`
+      : null,
+  ].filter((x) => x != null);
   return (
     <button className="m-cell m-bet" onClick={onEdit}>
-      <span className="m-cell-l">
-        <span className="m-rtrunc">
-          {p.kind === "prop" ? `${p.subject} · ` : ""}
-          {p.market}
-        </span>
-        <small className="m-rtrunc">{facts.join(" · ")}</small>
-      </span>
-      <span className="m-split-r">
-        <b className={res?.cls ?? "wait"}>
-          {res ? res.text : "Waiting"}
-          {p.gradedBy === "you" && <span className="by"> · you</span>}
-        </b>
-        <span className={moneyTone(p.profit)}>{p.profit != null ? fmtMoney(p.profit) : "—"}</span>
-      </span>
+      <span className="who">{prop ? p.subject : p.market}</span>
+      <b className={`res ${res?.cls ?? "wait"}`}>
+        {res ? res.text : "Waiting"}
+        {p.gradedBy === "you" && <span className="by"> · you</span>}
+      </b>
+      <span className="what">{prop ? `${p.market} · ${p.league}` : p.league}</span>
+      <span className={`won ${moneyTone(p.profit)}`}>{p.profit != null ? fmtMoney(p.profit) : "—"}</span>
+      <small className="facts">
+        {facts.map((x) => (
+          <span key={x}>{x}</span>
+        ))}
+      </small>
     </button>
   );
 }
