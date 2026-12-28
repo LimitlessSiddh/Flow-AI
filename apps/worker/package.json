@@ -18,6 +18,7 @@
     "ratings": "tsx src/cli.ts ratings",
     "rating-rule": "tsx src/cli.ts rating-rule",
     "daily-check": "tsx src/cli.ts daily-check",
+    "power-check": "tsx src/cli.ts power-check",
     "book-check": "tsx src/cli.ts book-check",
     "research": "tsx src/cli.ts research",
     "report-card": "tsx src/cli.ts report-card",
