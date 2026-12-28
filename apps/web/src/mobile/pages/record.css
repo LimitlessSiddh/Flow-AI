@@ -343,9 +343,8 @@
   white-space: nowrap;
 }
 
-/* split and bet rows: label + small facts left, record and money right */
-.m-split,
-.m-bet {
+/* split rows: label + small facts left, record and money right */
+.m-split {
   min-height: 60px;
 }
 .m-split-r {
@@ -371,15 +370,6 @@
 .m-split-r .na {
   color: var(--muted);
 }
-.m-split-r b.wait {
-  color: var(--muted);
-  font-weight: 500;
-}
-.m-split-r .by {
-  color: var(--muted);
-  font-weight: 400;
-  font-size: 13px;
-}
 .m-wait {
   display: inline-flex;
   align-items: center;
@@ -392,10 +382,75 @@
   width: 13px;
   height: 13px;
 }
-.m-split .m-cell-l > span,
-.m-bet .m-cell-l > span {
+.m-split .m-cell-l > span {
   font-size: 16px;
   font-weight: 500;
+}
+
+/* a bet: who and result, the bet and money, then the price across the full width */
+.m-bet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding-block: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.m-bet .who {
+  font-size: 16px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.m-bet .res {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.m-bet .what,
+.m-bet .won {
+  font-size: 14px;
+  line-height: 18px;
+}
+.m-bet .what {
+  color: var(--fg-2);
+}
+.m-bet .res,
+.m-bet .won {
+  justify-self: end;
+  white-space: nowrap;
+}
+.m-bet .facts {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.m-bet .facts span {
+  white-space: nowrap;
+}
+.m-bet .facts span + span::before {
+  content: "·";
+  margin: 0 4px;
+}
+.m-bet .pos {
+  color: var(--pos);
+}
+.m-bet .neg {
+  color: var(--neg);
+}
+.m-bet .na,
+.m-bet .wait,
+.m-bet .by {
+  color: var(--muted);
+}
+.m-bet .wait {
+  font-weight: 500;
+}
+.m-bet .by {
+  font-weight: 400;
+  font-size: 13px;
 }
 
 /* your bets by day */
