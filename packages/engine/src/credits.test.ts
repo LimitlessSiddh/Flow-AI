@@ -145,6 +145,18 @@ describe("Odds credits", () => {
     expect(h.calls).toEqual({ lines: 1, props: 1 });
   });
 
+  it("still lets the 9 AM scan buy game lines after an early scan saved a credit count", async () => {
+    // Dec 22: 101 held. The app has kept a count since an earlier day.
+    const h = setup(110);
+    h.credits.remaining = 110;
+    h.clock.now = new Date("2026-12-22T05:30:00Z"); // 12:30 AM
+    const early = await h.scan();
+    expect(early.oddsCreditsRemaining).toBe(110);
+    h.clock.now = new Date("2026-12-22T14:00:00Z"); // 9 AM
+    await h.scan();
+    expect(h.calls.lines).toBe(1);
+  });
+
   it("says when credits are low", async () => {
     const h = setup(50);
     const s = await h.scan();

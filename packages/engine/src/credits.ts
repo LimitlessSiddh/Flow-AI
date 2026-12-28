@@ -6,6 +6,8 @@ import type { Config } from "./config.js";
 type CreditConfig = Pick<Config, "oddsMinCredits" | "oddsResetDay" | "timezone">;
 
 const CREDITS_KEY = "odds_credits_remaining";
+/** When a scan last paid for prices. */
+const BOUGHT_KEY = "odds_scan_bought_at";
 
 /** The newest credit count the database has seen, from a scan or a closing-price run. null = never seen. */
 export function lastSeenCredits(db: Db): number | null {
@@ -56,14 +58,19 @@ export const creditsHeld = (cfg: CreditConfig, now: Date) => heldCredits(creditM
  */
 export function mayBuyGameLines(db: Db, cfg: CreditConfig, now: Date, leagues: number): boolean {
   const today = localDate(now, cfg.timezone);
-  const boughtToday = db
-    .select({ at: scans.startedAt })
-    .from(scans)
-    .where(isNotNull(scans.oddsCreditsRemaining))
-    .orderBy(desc(scans.startedAt))
-    .limit(1)
-    .all()
-    .some((s) => localDate(new Date(s.at), cfg.timezone) === today);
+  // A scan that bought nothing can still save a credit count (the app keeps its count for days), so go by when a
+  // scan last really bought. Databases from before that note existed fall back to the last scan with a count.
+  const bought = db.select().from(settings).where(eq(settings.key, BOUGHT_KEY)).get()?.value;
+  const lastAt =
+    bought ??
+    db
+      .select({ at: scans.startedAt })
+      .from(scans)
+      .where(isNotNull(scans.oddsCreditsRemaining))
+      .orderBy(desc(scans.startedAt))
+      .limit(1)
+      .get()?.at;
+  const boughtToday = lastAt != null && localDate(new Date(lastAt), cfg.timezone) === today;
   if (!boughtToday) return true;
   const left = lastSeenCredits(db);
   return left == null || left - leagues * GAME_LINE_CREDITS >= creditsHeld(cfg, now);
@@ -91,7 +98,6 @@ export function creditHold(db: Db, cfg: Pick<Config, "timezone">, now: Date): Cr
   return null;
 }
 
-const BOUGHT_KEY = "odds_scan_bought_at";
 
 /** Note that a scan just paid for prices, so the next few hours of rescans reuse them. */
 export function markScanBought(db: Db, now: Date) {
