@@ -15,6 +15,7 @@ import {
   datesSummary,
   deletePick,
   exportCsv,
+  fillPickPrices,
   getBoard,
   getRecord,
   getScorecard,
@@ -181,6 +182,7 @@ export function buildApp({ db, cfg, deps }: AppDeps) {
     const p = getPlay(db, req.params.id, opts())!;
     refreshFlags(db, p.date); // a new line can change the streak, and with it the rating rule note
     snapshot(p.date);
+    fillPickPrices(db, bookOrder, { date: p.date }, deps.now());
     return getPlay(db, req.params.id, opts());
   });
 

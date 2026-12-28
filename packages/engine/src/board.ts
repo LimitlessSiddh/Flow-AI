@@ -6,7 +6,7 @@ import {
   impliedFromAmerican,
   isSavedPriceReason,
   priceWatchReasons,
-  profitUnits,
+  recordStats,
   STAKE_DOLLARS,
   STAR_STAGES,
   STREAK_OVERRIDE,
@@ -16,7 +16,6 @@ import {
   type BoardGame,
   type DaySummary,
   type League,
-  type Outcome,
   type PlayDetail,
   type PlayPrice,
   type PlaySummary,
@@ -50,6 +49,7 @@ import { booksOn, checksFor, offersFor } from "./books.js";
 import { MANUAL_BOOK } from "./ids.js";
 import { ratingFor, ratingRuleStatus } from "./ratings.js";
 import { minutesOld, pickPrice } from "./prices.js";
+import { loadPicks, pickEntries, type Entry } from "./record/report.js";
 
 export interface BoardOptions {
   bookOrder: string[];
@@ -248,17 +248,10 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
   };
 }
 
-/** Your picks' record between two dates (inclusive). */
+/** Your picks' record between two dates (inclusive), counted the way My Record counts them. */
 export function picksRecord(db: Db, from: string, to: string) {
-  const rows = db
-    .select({ outcome: picksT.outcome })
-    .from(picksT)
-    .where(and(gte(picksT.date, from), lte(picksT.date, to)))
-    .all();
-  return {
-    won: rows.filter((r) => r.outcome === "win").length,
-    lost: rows.filter((r) => r.outcome === "loss").length,
-  };
+  const { won, lost } = recordStats(pickEntries(loadPicks(db, { from, to })));
+  return { won, lost };
 }
 
 export function getPlay(db: Db, id: string, o: BoardOptions): PlayDetail | null {
@@ -482,26 +475,17 @@ export function datesSummary(db: Db, from: string, to: string) {
     }
     map.set(r.date, d);
   }
-  // your money that day: graded picks with a known price, at the record's stake
-  const picks = db
-    .select({ date: picksT.date, outcome: picksT.outcome, odds: picksT.odds })
-    .from(picksT)
-    .where(and(gte(picksT.date, from), lte(picksT.date, to)))
-    .all();
-  const units = new Map<string, number>();
-  for (const p of picks) {
-    const d = map.get(p.date) ?? blank(p.date);
-    const c = (d.picks ??= { won: 0, lost: 0, pending: 0 });
-    if (!p.outcome) c.pending++;
-    else if (p.outcome === "win") c.won++;
-    else if (p.outcome === "loss") c.lost++;
-    map.set(p.date, d);
-    if (!p.outcome) continue;
-    const u = profitUnits(p.outcome as Outcome, p.odds);
-    if (u == null) continue;
-    units.set(p.date, (units.get(p.date) ?? 0) + u);
+  // your money that day: the same entries, math and stake as My Record, so the two always agree
+  const byDay = new Map<string, Entry[]>();
+  for (const e of pickEntries(loadPicks(db, { from, to })))
+    byDay.set(e.date, [...(byDay.get(e.date) ?? []), e]);
+  for (const [date, entries] of byDay) {
+    const d = map.get(date) ?? blank(date);
+    const s = recordStats(entries);
+    d.picks = { won: s.won, lost: s.lost, pending: s.pending };
+    if (s.priced) d.profit = Math.round(s.units * STAKE_DOLLARS * 100) / 100;
+    map.set(date, d);
   }
-  for (const [date, u] of units) map.get(date)!.profit = Math.round(u * STAKE_DOLLARS * 100) / 100;
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 

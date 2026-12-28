@@ -26,7 +26,8 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getPlay, type BoardOptions } from "../board.js";
 import { atMyBook } from "../books.js";
-import { playId as makePlayId } from "../ids.js";
+import { MANUAL_BOOK, pickMarketId, playId as makePlayId } from "../ids.js";
+import { savedPrice, type PriceFrom } from "./pickPrices.js";
 
 const IsoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 const OutcomeSchema = z.enum(["win", "loss", "push", "void"]);
@@ -68,7 +69,7 @@ export class PickError extends Error {}
 /**
  * Log the bet you placed on a play from the board. Snapshots the play, Flow's numbers and the price
  * Flow had (your Betway price if you typed one). Logging the same play again refreshes the snapshot
- * unless it's already graded.
+ * unless it's already graded. A price you typed on the pick stays, and a price is never swapped for a blank.
  */
 export function pickFromPlay(db: Db, playId: string, o: BoardOptions, now = new Date()): PickRow {
   const seen = getPlay(db, playId, o);
@@ -79,6 +80,14 @@ export function pickFromPlay(db: Db, playId: string, o: BoardOptions, now = new 
   const existing = db.select().from(picksT).where(eq(picksT.playId, playId)).get();
   if (existing?.outcome) return existing;
   const at = now.toISOString();
+  const shown =
+    p.price && p.price.line === p.line
+      ? { odds: p.price.odds, book: p.price.book, from: "flow" as const }
+      : savedPrice(db, { market: playId, line: p.line, startTime: game?.startTime ?? null }, o.bookOrder);
+  const keep =
+    existing && (existing.odds != null || existing.priceFrom) && (!isFlowPrice(existing) || !shown);
+  const line = keep ? existing.line : p.line;
+  const price = keep ? priceOf(existing) : shown;
   const row: NewPick = {
     id: existing?.id ?? randomUUID(),
     playId,
@@ -92,15 +101,9 @@ export function pickFromPlay(db: Db, playId: string, o: BoardOptions, now = new 
     team: p.team,
     stat: p.stat,
     side: p.side,
-    line: p.line,
-    odds: p.price?.odds ?? null,
-    book: p.price?.book ?? null,
-    signal: p.signal,
-    model: p.model,
-    estimate: p.estimate,
-    value: p.value,
-    modelVersion: MODEL_VERSION,
-    flowLine: p.line,
+    line,
+    ...priceColumns(price),
+    ...flowNumbers(play, line, price?.odds ?? null),
     source: existing?.source ?? "board",
     note: existing?.note ?? null,
     createdAt: existing?.createdAt ?? at,
@@ -210,14 +213,18 @@ export async function logPick(
   const linked = db.select({ id: picksT.id }).from(picksT).where(eq(picksT.playId, id)).get();
   const linkPlay = play && (!linked || linked.id === existing?.id);
   // No price typed: keep the one already logged, else the price Flow had for the same line.
-  let price: { odds: number; book: string } | null =
-    odds != null ? { odds, book: input.book ?? "betway" } : null;
-  if (!price && existing?.odds != null) price = { odds: existing.odds, book: existing.book ?? "betway" };
-  if (!price && play && (play.kind === "moneyline" || play.line === line)) {
+  let price: PickPrice | null =
+    odds != null
+      ? { odds, book: input.book ?? MANUAL_BOOK, from: "you" }
+      : existing
+        ? priceOf(existing)
+        : null;
+  if (!price && play && play.line === line) {
     const detail = getPlay(db, id, o);
     const p = detail && atMyBook(db, detail, o).price;
-    if (p) price = { odds: p.odds, book: p.book };
+    if (p && p.line === line) price = { odds: p.odds, book: p.book, from: "flow" };
   }
+  price ??= savedPrice(db, { market: id, line, startTime: game.startTime }, o.bookOrder);
   const at = now.toISOString();
   // Logging the same bet again without a result keeps the grade it already has.
   const graded = input.outcome
@@ -244,8 +251,7 @@ export async function logPick(
     stat,
     side,
     line,
-    odds: price?.odds ?? null,
-    book: price?.book ?? null,
+    ...priceColumns(price),
     // a second line on the same market isn't linked, but Flow's numbers still come from that play
     ...flowNumbers(play, line, price?.odds ?? null),
     source: existing?.source ?? source,
@@ -270,8 +276,12 @@ export function updatePick(db: Db, id: string, patch: PickPatch, now = new Date(
   if (patch.odds !== undefined) {
     const odds = patch.odds ? parseOdds(patch.odds) : null;
     if (patch.odds && odds == null) throw new PickError(`Couldn't read the price "${patch.odds}".`);
-    next.odds = odds;
-    next.book = odds != null ? "betway" : null;
+    // the edit form sends the price back with every save; only a real change makes it yours
+    if (odds !== cur.odds) {
+      next.odds = odds;
+      next.book = odds != null ? MANUAL_BOOK : null;
+      next.priceFrom = "you";
+    }
   }
   if (patch.line !== undefined && cur.kind !== "moneyline") next.line = patch.line;
   if (patch.note !== undefined) next.note = patch.note?.trim() || null;
@@ -316,6 +326,25 @@ export function migrateTrackedPlays(db: Db, o: BoardOptions, now = new Date()): 
   }
   return n;
 }
+
+/** A pick's price. `odds: null` from `you` = you cleared it, so Flow leaves it blank. */
+interface PickPrice {
+  odds: number | null;
+  book: string | null;
+  from: PriceFrom | null;
+}
+
+const isFlowPrice = (p: PickRow) => p.priceFrom === "flow" || p.priceFrom === "close";
+
+/** The price already on a pick, or null when it's still waiting for one. */
+const priceOf = (p: PickRow): PickPrice | null =>
+  p.odds == null && !p.priceFrom ? null : { odds: p.odds, book: p.book, from: p.priceFrom };
+
+const priceColumns = (p: PickPrice | null) => ({
+  odds: p?.odds ?? null,
+  book: p?.book ?? null,
+  priceFrom: p?.from ?? null,
+});
 
 /**
  * Flow's numbers for a pick. On the board's line they're the board's; on another line (a safer alt, say)
@@ -364,17 +393,11 @@ function boardForm(play: PlayRow) {
 
 /** The board play for a pick's market: the linked one, else the play for the same market that day. */
 function boardPlayFor(db: Db, pick: PickRow): PlayRow | undefined {
-  const id =
-    pick.playId ??
-    makePlayId({
-      date: pick.date,
-      league: pick.league as League,
-      kind: pick.kind as never,
-      subject: pick.kind === "total" ? (pick.gameId ?? "") : pick.subject,
-      stat: pick.stat,
-      side: pick.side,
-    });
-  return db.select().from(playsT).where(eq(playsT.id, id)).get();
+  return db
+    .select()
+    .from(playsT)
+    .where(eq(playsT.id, pickMarketId(pick)))
+    .get();
 }
 
 function flowNumbersFromModel(cur: PickRow, line: number | null, odds: number | null) {
