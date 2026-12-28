@@ -228,7 +228,9 @@ export function notify(title: string, body: string) {
 export function onBattery(pmsetOutput?: string): boolean {
   const out =
     pmsetOutput ??
-    (process.platform === "darwin" ? (spawnSync("pmset", ["-g", "batt"], { encoding: "utf8" }).stdout ?? "") : "");
+    (process.platform === "darwin"
+      ? (spawnSync("pmset", ["-g", "batt"], { encoding: "utf8" }).stdout ?? "")
+      : "");
   return /drawing from 'Battery Power'/.test(out);
 }
 

@@ -98,7 +98,6 @@ export function creditHold(db: Db, cfg: Pick<Config, "timezone">, now: Date): Cr
   return null;
 }
 
-
 /** Note that a scan just paid for prices, so the next few hours of rescans reuse them. */
 export function markScanBought(db: Db, now: Date) {
   const value = now.toISOString();
@@ -109,6 +108,7 @@ export function markScanBought(db: Db, now: Date) {
 }
 
 export const CREDIT_HOLD_TEXT: Record<CreditHold, string> = {
-  early: "Before 9 AM, so this scan keeps today's Odds API credits for the morning scan and reuses saved prices",
+  early:
+    "Before 9 AM, so this scan keeps today's Odds API credits for the morning scan and reuses saved prices",
   repeat: `Prices were bought less than ${REPEAT_SCAN_HOURS} hours ago, so this scan reuses them and spends no Odds API credits`,
 };

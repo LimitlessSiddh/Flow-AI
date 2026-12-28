@@ -163,7 +163,9 @@ export function pickLeaks(p: LeakPick, past: PastPick[]): string[] {
       }
     }
     if (w + l < MIN_PICKS_TO_WARN || units >= 0) continue;
-    out.push(`${g.label}: your priced picks here are ${w}-${l}, -$${(-units * 10).toFixed(2)} at $10 a pick.`);
+    out.push(
+      `${g.label}: your priced picks here are ${w}-${l}, -$${(-units * 10).toFixed(2)} at $10 a pick.`,
+    );
   }
   return out;
 }
