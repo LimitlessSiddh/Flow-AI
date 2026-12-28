@@ -72,6 +72,7 @@ import {
   type Market,
   type Scored,
 } from "./analyze.js";
+import { describeChecked, reapplyBookChecks } from "./books.js";
 import type { Config } from "./config.js";
 import { ratingRuleStatus, refreshRatings, type RatingsFetcher } from "./ratings.js";
 import { espnGameLines } from "./espnOdds.js";
@@ -451,6 +452,13 @@ export async function runScan(
     step(`Saved ${kept} plays to Flow's history`);
     const free = await freePropsForDate(db, deps, date, bookOrder);
     if (free.offers) step(`Read ${free.offers} free DraftKings prop prices from ESPN`);
+    const checked = describeChecked(
+      reapplyBookChecks(db, cfg.bookCheckDir, date, bookOrder),
+      { key: MANUAL_BOOK, title: cfg.preferredBook },
+      cfg.timezone,
+    );
+    if (checked) step(checked);
+    else step(`${cfg.preferredBook} hasn't been checked today, so its column says Not checked`, "warn");
     const priced = free.picksPriced + fillPickPrices(db, bookOrder, { date }, deps.now()).length;
     if (priced) step(`Found a price for ${priced} of your saved bets`);
     const creditsNow = deps.odds?.credits.remaining ?? lastSeenCredits(db);
