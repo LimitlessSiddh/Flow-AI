@@ -14,6 +14,13 @@ import {
   type ScanDeps,
 } from "@flow/engine";
 
+/** One pick a day at each kind of price: your book, another book, and another book's closing price. */
+const PICK_PRICE = [
+  { book: "betway", priceFrom: "you" },
+  { book: "betmgm_ca_on", priceFrom: "flow" },
+  { book: "draftkings", priceFrom: "close" },
+] as const;
+
 const cfg = loadConfig();
 if (!/demo/.test(cfg.databasePath)) {
   console.error("Refusing to seed: set DATABASE_PATH to a file with 'demo' in its name.");
@@ -283,7 +290,14 @@ for (let d = 1; d <= 14; d++) {
       .run();
     if (i < 3)
       db.insert(picksT)
-        .values({ ...base, id: `demo-pick:${day}:${i}`, book: "betway", source: "manual", gradedBy: "flow" })
+        .values({
+          ...base,
+          ...PICK_PRICE[i],
+          ...(PICK_PRICE[i]?.priceFrom === "close" && { closeOdds: odds }),
+          id: `demo-pick:${day}:${i}`,
+          source: "manual",
+          gradedBy: "flow",
+        })
         .onConflictDoNothing()
         .run();
   }

@@ -4,7 +4,7 @@ import { datesSummary, picksRecord, setManualPrice } from "../board.js";
 import { importBookCheck } from "../books.js";
 import { fillPickPrices } from "./pickPrices.js";
 import { logPick, pickFromPlay, updatePick } from "./picks.js";
-import { getRecord } from "./report.js";
+import { getRecord, loadPicks } from "./report.js";
 
 const DATE = "2026-12-26";
 const START = "2026-12-27T00:00:00Z";
@@ -140,6 +140,17 @@ describe("a saved bet's price", () => {
     updatePick(db, id, { odds: null });
     expect(fillPickPrices(db, o.bookOrder)).toEqual([]);
     expect(pick()).toMatchObject({ odds: null, outcome: "loss" });
+  });
+
+  it("names its book in My Record, and says when it is the closing price", () => {
+    const label = () => loadPicks(db, { from: DATE, to: DATE })[0]!.priceLabel;
+    pickFromPlay(db, ID, o);
+    expect(label()).toBeNull();
+    closed(-150, 1.5);
+    fillPickPrices(db, o.bookOrder);
+    expect(label()).toBe("DraftKings close");
+    updatePick(db, pick().id, { odds: "+130" });
+    expect(label()).toBe("Betway");
   });
 
   it("keeps your typed price when you save the same play again", () => {

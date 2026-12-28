@@ -7,6 +7,7 @@ import {
   games as gamesT,
   inArray,
   plays as playsT,
+  prices as pricesT,
   type Db,
   type PriceRow,
 } from "@flow/db";
@@ -19,6 +20,24 @@ type CheckRow = typeof bookChecks.$inferSelect;
 
 /** "BetMGM (CA - ON)" is just "BetMGM" to the person betting there. */
 const shortTitle = (t: string) => t.replace(/\s*\(.*\)$/, "").replace(/^PROLINE$/, "Proline");
+
+/** The books Flow asks for by default, named even before it has a price from them. */
+const BOOK_NAMES: [string, string][] = [
+  ["betmgm_ca_on", "BetMGM"],
+  ["betrivers_ca_on", "BetRivers"],
+  ["proline_ca_on", "Proline"],
+  ["draftkings", "DraftKings"],
+  ["fanduel", "FanDuel"],
+];
+
+/** Names for the book keys Flow has seen ("betmgm_ca_on" is "BetMGM"). */
+export function bookTitles(db: Db): Map<string, string> {
+  const titles = new Map(BOOK_NAMES);
+  for (const t of [pricesT, bookChecks])
+    for (const r of db.selectDistinct({ book: t.book, title: t.bookTitle }).from(t).all())
+      titles.set(r.book, shortTitle(r.title));
+  return titles.set(MANUAL_BOOK, "Betway");
+}
 
 /** Every book's checks for these plays. */
 export const checksFor = (db: Db, ids: string[]): CheckRow[] =>

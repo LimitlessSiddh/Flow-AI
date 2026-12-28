@@ -133,9 +133,9 @@ function BetRow({ p, fmt, onEdit }: { p: PickView; fmt: OddsFormat; onEdit: () =
   const res = p.outcome ? RESULT[p.outcome]! : null;
   const facts = [
     p.league,
-    p.odds != null ? fmtOdds(p.odds, fmt) : "No price",
+    p.odds != null ? [fmtOdds(p.odds, fmt), p.priceLabel].filter(Boolean).join(" ") : "No price",
     p.estimate != null ? `Flow ${pct0(p.estimate)}${p.altFrom != null ? " at your line" : ""}` : null,
-    p.closeOdds != null ? `closed ${fmtOdds(p.closeOdds, fmt)}` : null,
+    p.closeOdds != null && p.closeOdds !== p.odds ? `closed ${fmtOdds(p.closeOdds, fmt)}` : null,
   ].filter(Boolean);
   return (
     <button className="m-cell m-bet" onClick={onEdit}>
