@@ -87,7 +87,8 @@ docs/        Architecture, scoring and data source notes
 ```
 
 See [docs/architecture.md](docs/architecture.md) for how a scan works, [docs/scoring.md](docs/scoring.md) for
-the exact formulas, and [docs/record.md](docs/record.md) for how results are stored and used to improve Flow.
+the exact formulas, [docs/record.md](docs/record.md) for how results are stored and used to improve Flow, and
+[docs/climb.md](docs/climb.md) for the Climb to $1M page.
 
 ## My Record
 

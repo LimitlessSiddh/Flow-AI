@@ -21,5 +21,6 @@ The maintained list of what to prove in Flow and how. Find the feature you chang
 - [Starred](./starred.md): star, keep, final list
 - [My record](./record.md): log and remove a bet, spreadsheet
 - [Research](./research.md): tested claims, a running paper test, notes, new claims
+- [Climb to $1M](./climb.md): levels, parlays, cashing out, undo
 - [Scorecard](./scorecard.md): model results and filters
 - [Phone app](./phone.md): layout, play screen, tabs

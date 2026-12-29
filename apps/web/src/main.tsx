@@ -10,6 +10,7 @@ import "./styles/starred.css";
 import "./styles/book.css";
 import "./styles/scorecard.css";
 import "./styles/research.css";
+import "./styles/climb.css";
 import "./mobile/phone.css";
 import "./mobile/pages/board.css";
 import "./mobile/pages/play.css";

@@ -1,4 +1,4 @@
-import type { Board, PlaySummary, StarStage } from "@flow/core";
+import type { Board, Climb, ClimbBet, ClimbResult, PlaySummary, StarStage } from "@flow/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   api,
@@ -171,5 +171,27 @@ export function useClaims() {
     removeNote: removeNote.mutateAsync,
     addClaim: addClaim.mutateAsync,
     removeClaim: removeClaim.mutateAsync,
+  };
+}
+
+/** The climb. Every change answers with the climb worked out again, so the page updates in one step. */
+export function useClimb() {
+  const qc = useQueryClient();
+  const query = useQuery({ queryKey: ["climb"], queryFn: api.climb });
+  const change = useMutation({
+    mutationFn: (run: () => Promise<Climb>) => run(),
+    onSuccess: (climb) => qc.setQueryData(["climb"], climb),
+    onError: () => qc.invalidateQueries({ queryKey: ["climb"] }),
+  });
+  const run = (f: () => Promise<Climb>) => change.mutateAsync(f);
+  return {
+    ...query,
+    saving: change.isPending,
+    saveBet: (bet: ClimbBet, id?: number) =>
+      run(() => (id == null ? api.addClimbBet(bet) : api.updateClimbBet(id, bet))),
+    settle: (id: number, result: ClimbResult) => run(() => api.settleClimbBet(id, result)),
+    move: (to: "up" | "down") => run(() => api.moveClimb(to)),
+    setBalance: (balance: number) => run(() => api.setClimbBalance(balance)),
+    remove: (id: number) => run(() => api.removeClimbEntry(id)),
   };
 }

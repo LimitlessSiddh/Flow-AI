@@ -81,3 +81,19 @@ export const pct0 = (x: number | null) => (x == null ? "—" : `${Math.round(x *
 /** ROI 0.3 → "+30%" */
 export const signedPct = (x: number | null) =>
   x == null ? "—" : `${x >= 0 ? "+" : "–"}${Math.abs(Math.round(x * 100))}%`;
+
+/** Whole cents as money: 6250 → "$62.50", 20000 → "$200" */
+export function fmtCents(cents: number): string {
+  const digits = cents % 100 ? 2 : 0;
+  const dollars = (Math.abs(cents) / 100).toLocaleString("en-US", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return `${cents < 0 ? "–" : ""}$${dollars}`;
+}
+
+/** Typed money as whole cents: "$1,250.50" → 125050. Null when it isn't an amount. */
+export function parseCents(text: string): number | null {
+  const t = text.replace(/[$,\s]/g, "");
+  return /^\d{1,7}(\.\d{0,2})?$|^\.\d{1,2}$/.test(t) ? Math.round(Number(t) * 100) : null;
+}

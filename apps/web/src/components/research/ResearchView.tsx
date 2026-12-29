@@ -15,9 +15,8 @@ export function ResearchView({
     throw e;
   };
   if (!data) {
-    const Shell = phone ? "div" : "main";
     return (
-      <Shell className={phone ? "rs phone" : "wrap rs"}>
+      <div className={phone ? "rs phone" : "rs"}>
         <div className="empty" role={error ? "alert" : "status"}>
           {error ? (
             <>
@@ -31,7 +30,7 @@ export function ResearchView({
             "Loading your research…"
           )}
         </div>
-      </Shell>
+      </div>
     );
   }
   return (
