@@ -60,7 +60,14 @@ export function savedPrice(
   const h = db.select().from(playHistory).where(eq(playHistory.playId, bet.market)).get();
   if (h?.odds != null && h.book && h.line === bet.line)
     found.push({ odds: h.odds, book: h.book, from: "flow" });
-  if (h?.closeOdds != null && h.closeBook && h.closeLine === bet.line && beforeStart(h.closeAt))
+  // a recovered close was read after the game, so it was never a price you could have had
+  if (
+    h?.closeOdds != null &&
+    h.closeBook &&
+    h.closeLine === bet.line &&
+    h.closeSource !== "recovered" &&
+    beforeStart(h.closeAt)
+  )
     found.push({ odds: h.closeOdds, book: bookKey(h.closeBook, bookOrder), from: "close" });
 
   const rank = (p: SavedPrice) => {
@@ -124,6 +131,7 @@ export function fillPickPrices(
 
 /** The pick's own closing price, for a bet Flow had no play for. */
 function ownClose(p: PickRow, bookOrder: string[]): SavedPrice | null {
-  if (p.closeOdds == null || !p.closeBook || p.closeLine !== p.line) return null;
+  if (p.closeSource === "recovered" || p.closeOdds == null || !p.closeBook || p.closeLine !== p.line)
+    return null;
   return { odds: p.closeOdds, book: bookKey(p.closeBook, bookOrder), from: "close" };
 }

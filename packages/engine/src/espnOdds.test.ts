@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { parseEspnOdds } from "./espnOdds.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Game } from "@flow/data";
+import { espnClosingLines, parseEspnClose, parseEspnOdds } from "./espnOdds.js";
 import { playId } from "./ids.js";
 
 describe("parseEspnOdds", () => {
@@ -52,6 +53,97 @@ describe("parseEspnOdds", () => {
     expect(l.homeSpreadOdds).toBeNull();
     expect(l.awaySpreadOdds).toBeNull();
     expect(l.overOdds).toBeNull();
+  });
+});
+
+const pickcenter = [
+  { provider: { id: "200", name: "Live Odds" }, moneyline: { home: { close: { odds: "-900" } } } },
+  {
+    provider: { id: "100", name: "DraftKings" },
+    spread: -9.5,
+    moneyline: {
+      home: { open: { odds: "-150" }, close: { odds: "-165" } },
+      away: { open: { odds: "+130" } },
+    },
+    pointSpread: {
+      home: { close: { line: "-3.5", odds: "-110" } },
+      away: { close: { line: "+3.5", odds: "-110" } },
+    },
+    total: {
+      over: { close: { line: "o223.5", odds: "-108" } },
+      under: { close: { line: "u223.5", odds: "-112" } },
+    },
+  },
+];
+
+describe("parseEspnClose", () => {
+  it("reads DraftKings' close, never the in-game line or an opening price", () => {
+    expect(parseEspnClose(pickcenter)).toEqual({
+      homeMoneyline: -165,
+      awayMoneyline: null,
+      spread: -3.5,
+      homeSpreadOdds: -110,
+      awaySpreadOdds: -110,
+      total: 223.5,
+      overOdds: -108,
+      underOdds: -112,
+    });
+  });
+
+  it("gives nothing when there's no close", () => {
+    expect(parseEspnClose(pickcenter.slice(0, 1))).toBeNull();
+    expect(
+      parseEspnClose([
+        { provider: { id: "100" }, spread: -3, moneyline: { home: { open: { odds: "-150" } } } },
+      ]),
+    ).toBeNull();
+    expect(parseEspnClose(undefined)).toBeNull();
+  });
+});
+
+describe("espnClosingLines", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("matches games by team name and keeps the rest when one game fails", async () => {
+    const event = (id: string, home: string, away: string) => ({
+      id,
+      competitions: [
+        {
+          competitors: [
+            { homeAway: "home", team: { displayName: home } },
+            { homeAway: "away", team: { displayName: away } },
+          ],
+        },
+      ],
+    });
+    vi.stubGlobal("fetch", async (url: string | URL) => {
+      const u = String(url);
+      const json = (x: unknown) => new Response(JSON.stringify(x), { status: 200 });
+      if (u.includes("/scoreboard"))
+        return json({
+          events: [
+            event("1", "Boston Bruins", "New York Rangers"),
+            event("2", "Dallas Stars", "Utah Mammoth"),
+            event("3", "Not Ours", "At All"),
+          ],
+        });
+      if (u.includes("event=1")) return json({ pickcenter });
+      return new Response("no", { status: 404 });
+    });
+    const g = (id: string, home: string, away: string) =>
+      ({
+        id,
+        league: "NHL",
+        home: { code: `${id}H`, name: home },
+        away: { code: `${id}A`, name: away },
+      }) as Game;
+    const q = await espnClosingLines("NHL", "2026-12-20", [
+      g("a", "Boston Bruins", "New York Rangers"),
+      g("b", "Dallas Stars", "Utah Mammoth"),
+    ]);
+    expect(q).toHaveLength(5);
+    expect(q.every((x) => x.gameId === "a" && x.bookTitle === "DraftKings")).toBe(true);
+    expect(q.find((x) => x.kind === "spread" && x.side === "aA")).toMatchObject({ line: 3.5, odds: -110 });
   });
 });
 

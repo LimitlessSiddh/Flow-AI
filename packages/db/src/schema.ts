@@ -167,12 +167,17 @@ export const userState = sqliteTable("user_state", {
   updatedAt: text("updated_at").notNull().$defaultFn(now),
 });
 
-/** Closing price: the last price captured before the game started. Shared by history and picks. */
+/**
+ * Closing price: the last price before the game started. Shared by history and picks.
+ * closeSource: live = Flow saw it before the start, recovered = read from ESPN after the game (closeAt is then
+ * when it was read). Null on rows saved before Dec 29 2026, which are all live.
+ */
 const closeColumns = () => ({
   closeOdds: integer("close_odds"),
   closeLine: real("close_line"),
   closeBook: text("close_book"),
   closeAt: text("close_at"),
+  closeSource: text("close_source").$type<"live" | "recovered">(),
 });
 
 /** Grading. outcome: win | loss | push | void (player didn't play). */

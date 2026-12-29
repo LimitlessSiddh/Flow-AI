@@ -75,7 +75,7 @@ import {
 import { describeChecked, reapplyBookChecks } from "./books.js";
 import type { Config } from "./config.js";
 import { ratingRuleStatus, refreshRatings, type RatingsFetcher } from "./ratings.js";
-import { espnGameLines } from "./espnOdds.js";
+import { espnClosingLines, espnGameLines } from "./espnOdds.js";
 import { espnProps } from "./espnProps.js";
 import { estimatedMarkets, pricedKey } from "./estimate.js";
 import { last10, saveDrops, type Drop } from "./drops.js";
@@ -91,6 +91,8 @@ export interface ScanDeps {
   sources: Record<League, LeagueSource>;
   odds: OddsApi | null;
   espnLines: typeof espnGameLines;
+  /** Closing game lines ESPN still has after a game, free. Left out in tests. */
+  espnCloses?: typeof espnClosingLines;
   research: ResearchProvider | null;
   now: () => Date;
   /** Video game ratings (2K, Madden, NHL). Left out in tests. */
@@ -107,6 +109,7 @@ export function defaultDeps(cfg: Config): ScanDeps {
     sources: leagueSources(cfg.timezone),
     odds: cfg.oddsApiKey ? new OddsApi(cfg.oddsApiKey, cfg.bookmakers) : null,
     espnLines: espnGameLines,
+    espnCloses: espnClosingLines,
     research: makeProvider(cfg.researchProvider),
     now: () => new Date(),
     ratings: (lg) => fetchRatings(lg),

@@ -1,4 +1,4 @@
-import { fetchJson, normName, type Game, type Quote } from "@flow/data";
+import { fetchJson, normName, sameTeam, type Game, type Quote } from "@flow/data";
 import type { League } from "@flow/core";
 
 /**
@@ -68,6 +68,28 @@ export function parseEspnOdds(o: Json): EspnLines {
   };
 }
 
+/** Every price in `l` as quotes for one game. Missing prices are left out. */
+function toQuotes(game: Game, provider: string, l: EspnLines): Quote[] {
+  const out: Quote[] = [];
+  const book = "espn:" + normName(provider).replace(/ /g, "-");
+  const at = new Date().toISOString();
+  const push = (kind: Quote["kind"], side: string, line: number | null, odds: number | null) => {
+    if (odds == null || Math.abs(odds) < 100) return;
+    out.push({ book, bookTitle: provider, gameId: game.id, kind, side, line, odds, retrievedAt: at });
+  };
+  push("moneyline", game.home.code, null, l.homeMoneyline);
+  push("moneyline", game.away.code, null, l.awayMoneyline);
+  if (l.spread != null) {
+    push("spread", game.home.code, l.spread, l.homeSpreadOdds);
+    push("spread", game.away.code, -l.spread, l.awaySpreadOdds);
+  }
+  if (l.total != null) {
+    push("total", "Over", l.total, l.overOdds);
+    push("total", "Under", l.total, l.underOdds);
+  }
+  return out;
+}
+
 export async function espnGameLines(league: League, date: string, games: Game[]): Promise<Quote[]> {
   if (!games.length) return [];
   const body = await fetchJson<Json>(
@@ -87,22 +109,58 @@ export async function espnGameLines(league: League, date: string, games: Game[])
     const o = obj(arr(comp.odds)[0]);
     if (!Object.keys(o).length) continue;
     const provider = str(obj(o.provider).name) || "ESPN odds";
-    const book = "espn:" + normName(provider).replace(/ /g, "-");
-    const at = new Date().toISOString();
-    const push = (kind: Quote["kind"], side: string, line: number | null, odds: number | null) => {
-      if (odds == null || Math.abs(odds) < 100) return;
-      out.push({ book, bookTitle: provider, gameId: game.id, kind, side, line, odds, retrievedAt: at });
-    };
-    const l = parseEspnOdds(o);
-    push("moneyline", game.home.code, null, l.homeMoneyline);
-    push("moneyline", game.away.code, null, l.awayMoneyline);
-    if (l.spread != null) {
-      push("spread", game.home.code, l.spread, l.homeSpreadOdds);
-      push("spread", game.away.code, -l.spread, l.awaySpreadOdds);
-    }
-    if (l.total != null) {
-      push("total", "Over", l.total, l.overOdds);
-      push("total", "Under", l.total, l.underOdds);
+    out.push(...toQuotes(game, provider, parseEspnOdds(o)));
+  }
+  return out;
+}
+
+/** DraftKings in ESPN's odds feed. Its other entry, "Live Odds", moves during the game. */
+const DRAFTKINGS = "100";
+
+/**
+ * The closing prices in a finished game's `pickcenter`. Only prices ESPN marks as the close count: an opening or
+ * current price passed off as the close would make the price check wrong. Null when there are none.
+ */
+export function parseEspnClose(pickcenter: unknown): EspnLines | null {
+  const o = arr(pickcenter)
+    .map(obj)
+    .find((x) => str(obj(x.provider).id) === DRAFTKINGS);
+  if (!o) return null;
+  const close = (market: string, side: string, key: "odds" | "line") =>
+    num(obj(obj(obj(o[market])[side]).close)[key]);
+  const l: EspnLines = {
+    homeMoneyline: close("moneyline", "home", "odds"),
+    awayMoneyline: close("moneyline", "away", "odds"),
+    spread: close("pointSpread", "home", "line"),
+    homeSpreadOdds: close("pointSpread", "home", "odds"),
+    awaySpreadOdds: close("pointSpread", "away", "odds"),
+    total: close("total", "over", "line"),
+    overOdds: close("total", "over", "odds"),
+    underOdds: close("total", "under", "odds"),
+  };
+  return Object.values(l).some((v) => v != null) ? l : null;
+}
+
+/** Closing game lines for finished games, free. One game failing doesn't lose the others. */
+export async function espnClosingLines(league: League, date: string, games: Game[]): Promise<Quote[]> {
+  if (!games.length) return [];
+  const base = `https://site.api.espn.com/apis/site/v2/sports/${PATH[league]}`;
+  const body = await fetchJson<Json>(`${base}/scoreboard?dates=${date.replaceAll("-", "")}`, { ttl: 600 });
+  const out: Quote[] = [];
+  for (const e of arr(body.events).map(obj)) {
+    const cs = arr(obj(arr(e.competitions)[0]).competitors).map(obj);
+    const name = (side: string) => str(obj(cs.find((c) => c.homeAway === side)?.team).displayName);
+    const game = games.find(
+      (g) => sameTeam(g.home.name, name("home")) && sameTeam(g.away.name, name("away")),
+    );
+    if (!game) continue;
+    try {
+      // a finished game's close doesn't change, so hourly runs reuse it
+      const s = await fetchJson<Json>(`${base}/summary?event=${str(e.id)}`, { ttl: 43_200 });
+      const l = parseEspnClose(s.pickcenter);
+      if (l) out.push(...toQuotes(game, "DraftKings", l));
+    } catch {
+      /* tried again on the next grading run */
     }
   }
   return out;

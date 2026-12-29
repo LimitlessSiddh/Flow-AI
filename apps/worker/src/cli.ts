@@ -36,6 +36,7 @@ import {
   importResearch,
   importWaitingResearch,
   refreshRatings,
+  recoverCloses,
   runScan,
   type RatingsFile,
   settleDate,
@@ -65,6 +66,8 @@ const HELP = `Flow worker
       Grade every play and pick still open from the last 7 days. Your Mac runs this at 2, 5 and 8 AM.
   pnpm close
       Save closing prices for games starting in the next 40 minutes. Runs every 10 minutes in the background.
+  pnpm close --recover YYYY-MM-DD
+      Fill missed closing game lines since a date from ESPN, free. Grading does this by itself for the last 7 days.
   pnpm schedule [install|remove|status]
       Set up (or remove) the background jobs on this Mac, so the morning scan, grading and closing prices run
       with Flow closed.
@@ -162,10 +165,21 @@ async function main() {
   const stamp = () => new Date().toLocaleString("en-CA", { timeZone: cfg.timezone, hour12: false });
   if (scheduled) for (const j of jobSpecs(defaultPaths())) trimLog(j.log);
 
+  /** Once a day: build last night's report card, print it and show a banner. False when there's none to show. */
+  const showReportCard = () => {
+    const card = runReportCard(db, cfg.timezone);
+    if (!card) return false;
+    console.log(describeReportCard(card));
+    notify(card.alarms.length ? "Flow model alarm" : "Flow report card", reportCardBanner(card));
+    return true;
+  };
+
   if (cmd === "grade") {
     const r = await gradeOpenPlays(db, cfg, deps, scheduled ? "schedule" : "manual");
     if (r.status === "skipped") {
       console.log(`${stamp()}  Grading is already running; skipped.`);
+      // the app is grading: last night's card still comes out if enough plays have a result
+      if (scheduled) showReportCard();
       return;
     }
     if (!r.summary) {
@@ -179,11 +193,8 @@ async function main() {
       );
     const line = describeGradeRun(r.summary);
     console.log(`${stamp()}  ${line}`);
-    const card = scheduled ? runReportCard(db, cfg.timezone) : null;
-    if (card) {
-      console.log(describeReportCard(card));
-      notify(card.alarms.length ? "Flow model alarm" : "Flow report card", reportCardBanner(card));
-    } else if (scheduled && r.summary.graded.history + r.summary.graded.picks > 0) notify("Flow", line);
+    if (scheduled && !showReportCard() && r.summary.graded.history + r.summary.graded.picks > 0)
+      notify("Flow", line);
     if (r.status === "partial") process.exitCode = 1;
     return;
   }
@@ -201,6 +212,14 @@ async function main() {
     if (!rest[0]) throw new Error("Usage: pnpm research <file.json>");
     const path = resolve(process.env.INIT_CWD ?? process.cwd(), rest[0]);
     console.log(describeResearch(importResearch(db, JSON.parse(readFileSync(path, "utf8")))));
+    return;
+  }
+
+  if (cmd === "close" && flag("--recover")) {
+    const from = rest.find(isIsoDate);
+    if (!from) throw new Error("Usage: pnpm close --recover YYYY-MM-DD");
+    const r = await recoverCloses(db, deps, cfg, { from, to: today });
+    console.log(`Recovered ${r.updated} missed closing prices from ${r.games} finished games.`);
     return;
   }
 

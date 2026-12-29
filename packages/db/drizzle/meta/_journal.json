@@ -120,6 +120,13 @@
       "when": 1798492885870,
       "tag": "0016_rare_moira_mactaggert",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1798556049057,
+      "tag": "0017_fresh_bishop",
+      "breakpoints": true
     }
   ]
 }

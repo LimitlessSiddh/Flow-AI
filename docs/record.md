@@ -77,6 +77,10 @@ is built into macOS: free, no server, nothing extra running.
 - **Odds API credits.** The close job pays only for your own prop picks, at most once per game (the attempt is
   saved before the call), and never from credits held for later mornings (see Odds credits in `scoring.md`). In a fresh process it uses the last credit count
   the database saw. Game-line closes come from ESPN, free.
+- **Missed closing prices.** If the Mac slept through a start, the next grading run reads DraftKings' closing game
+  line from ESPN's page for the finished game, free. Those rows say `close_source = recovered`. They only fill
+  blanks, and a recovered price never becomes the price of a bet you saved without one. Props aren't covered. For
+  games older than 7 days, run `pnpm close --recover YYYY-MM-DD` once.
 - **Node upgrades.** The jobs point at the Node binary that ran `pnpm schedule install`. If Node moves,
   `pnpm health` says so; run `pnpm schedule install` again.
 

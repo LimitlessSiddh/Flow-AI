@@ -274,3 +274,82 @@ describe("Closing prices from the scheduler", () => {
     expect(h.calls.props).toBe(1);
   });
 });
+
+describe("Recovering missed closing prices", () => {
+  const closes: Quote[] = [
+    {
+      kind: "moneyline",
+      side: "MIA",
+      odds: 105,
+      book: "espn:draftkings",
+      bookTitle: "DraftKings",
+      gameId: g27.id,
+      line: null,
+      retrievedAt: "",
+    },
+  ];
+  const miami = (db: Db) =>
+    db
+      .select()
+      .from(playHistory)
+      .all()
+      .find((r) => r.side === "MIA" && r.kind === "moneyline")!;
+
+  it("fills what the sleeping Mac missed, and leaves a live close alone", async () => {
+    const h = setup();
+    let asked = 0;
+    h.deps.espnCloses = async () => {
+      asked++;
+      return closes;
+    };
+    await runScan(h.db, cfg, "2026-11-27", h.deps, { research: false });
+    await logBets(h.db, h.deps, h.clock.now);
+    expect(miami(h.db).closeAt).toBeNull();
+
+    h.clock.now = new Date("2026-11-28T14:00:00Z");
+    h.final.add(g25.id).add(g27.id);
+    const r = await gradeOpenPlays(h.db, cfg, h.deps, "schedule");
+    expect(r.summary!.recovered).toBe(2); // the play and your pick
+    expect(describeGradeRun(r.summary!)).toContain("Recovered 2 missed closing prices.");
+    const saved = { closeOdds: 105, closeBook: "DraftKings", closeSource: "recovered" };
+    expect(miami(h.db)).toMatchObject({ ...saved, closeAt: h.clock.now.toISOString() });
+    expect(h.db.select().from(picksT).where(eq(picksT.date, "2026-11-27")).get()).toMatchObject(saved);
+
+    // a price Flow saw live never changes
+    h.db.update(playHistory).set({ closeOdds: 111, closeSource: "live" }).run();
+    asked = 0;
+    const again = await gradeOpenPlays(h.db, cfg, h.deps, "schedule");
+    expect(again.summary!.recovered).toBe(0);
+    expect(miami(h.db).closeOdds).toBe(111);
+    expect(asked).toBeLessThanOrEqual(1); // only Boston's game on the 25th still has no close
+  });
+
+  it("waits for the game to end, and grades as usual when ESPN is down", async () => {
+    const h = setup();
+    let asked = 0;
+    h.deps.espnCloses = async () => {
+      asked++;
+      throw new Error("ESPN is down");
+    };
+    await runScan(h.db, cfg, "2026-11-27", h.deps, { research: false });
+    h.clock.now = new Date("2026-11-28T02:00:00Z");
+    await gradeOpenPlays(h.db, cfg, h.deps, "app");
+    expect(asked).toBe(0);
+
+    h.clock.now = new Date("2026-11-28T14:00:00Z");
+    h.final.add(g27.id);
+    const r = await gradeOpenPlays(h.db, cfg, h.deps, "schedule");
+    expect(asked).toBe(1);
+    expect(r).toMatchObject({ status: "ok", summary: { recovered: 0 } });
+    expect(r.summary!.graded.history).toBeGreaterThan(0);
+    expect(miami(h.db)).toMatchObject({ outcome: "win", closeOdds: null, closeAt: null });
+  });
+
+  it("marks a close Flow saw before the start as live", async () => {
+    const h = setup();
+    await runScan(h.db, cfg, "2026-11-27", h.deps, { research: false });
+    h.clock.now = new Date("2026-11-28T00:15:00Z");
+    await closeSoonGames(h.db, cfg, h.deps, "schedule");
+    expect(miami(h.db).closeSource).toBe("live");
+  });
+});

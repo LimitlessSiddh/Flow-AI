@@ -23,7 +23,7 @@ import type { ScanDeps } from "../scan.js";
 import { settleDate } from "../settle.js";
 import { bookOrderOf } from "../prices.js";
 import { freePropsForOpenBets } from "../propPrices.js";
-import { captureCloses, type CloseConfig } from "./close.js";
+import { captureCloses, recoverCloses, type CloseConfig } from "./close.js";
 import { fillPickPrices } from "./pickPrices.js";
 import { UNGRADED_AFTER_HOURS } from "./report.js";
 
@@ -54,6 +54,8 @@ export interface GradeRunSummary {
   waiting: number;
   /** ungraded rows whose games should be over: the stats source had no answer, so check them by hand */
   needsLook: number;
+  /** closing prices read from ESPN after the game because Flow missed them live */
+  recovered?: number;
 }
 
 export interface JobResult<T> {
@@ -177,8 +179,8 @@ export function ungradedCounts(db: Db, now: Date): { waiting: number; needsLook:
  */
 export async function gradeOpenPlays(
   db: Db,
-  cfg: Pick<Config, "timezone">,
-  deps: Pick<ScanDeps, "sources" | "now">,
+  cfg: Pick<Config, "timezone" | "bookmakers">,
+  deps: Pick<ScanDeps, "sources" | "espnCloses" | "now">,
   trigger: JobTrigger,
   lookbackDays = GRADE_LOOKBACK_DAYS,
 ): Promise<JobResult<GradeRunSummary>> {
@@ -204,6 +206,9 @@ export async function gradeOpenPlays(
         out.dates.push({ date, picks: 0, history: 0, plays: 0, error: errText(e) });
       }
     }
+    out.recovered = (
+      await recoverCloses(db, deps, cfg, { from: addDays(today, -lookbackDays), to: today })
+    ).updated;
     Object.assign(out, ungradedCounts(db, deps.now()));
     pruneRuns(db, deps.now());
     return { summary: out, status: out.dates.some((d) => d.error) ? "partial" : "ok" };
@@ -264,6 +269,8 @@ export function describeGradeRun(s: GradeRunSummary): string {
       ? `Graded ${s.graded.history} Flow play${s.graded.history === 1 ? "" : "s"} and ${s.graded.picks} of your pick${s.graded.picks === 1 ? "" : "s"}.`
       : "Nothing new to grade.",
   ];
+  if (s.recovered)
+    parts.push(`Recovered ${s.recovered} missed closing price${s.recovered === 1 ? "" : "s"}.`);
   if (s.needsLook) parts.push(`${s.needsLook} need${s.needsLook === 1 ? "s" : ""} a look.`);
   if (s.waiting) parts.push(`${s.waiting} still waiting on games.`);
   return parts.join(" ");
