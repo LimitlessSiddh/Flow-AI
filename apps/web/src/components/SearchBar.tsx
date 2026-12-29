@@ -258,7 +258,7 @@ export function SearchBar({
             </div>
           ) : miss ? (
             <div className="srch-none">
-              <b>No one called “{q.text.trim()}” plays today.</b>
+              <b>No one called “{q.text.trim()}” on this board.</b>
               {near ? (
                 <>
                   {" "}
@@ -269,7 +269,7 @@ export function SearchBar({
                   ?
                 </>
               ) : (
-                " Flow only lists players and teams in today's games."
+                " Flow only lists players and teams in this day's games."
               )}
             </div>
           ) : (

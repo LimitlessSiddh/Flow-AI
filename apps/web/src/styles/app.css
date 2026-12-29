@@ -207,10 +207,10 @@
   .odds-fmt {
     display: none;
   }
-  .top .tb span {
+  .top > .wrap .tb span {
     display: none;
   }
-  .top .tb {
+  .top > .wrap .tb {
     padding: 0 10px;
   }
   #scanBtn {

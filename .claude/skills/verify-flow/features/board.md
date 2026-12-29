@@ -29,4 +29,4 @@ Preconditions: the baseline in [README.md](./README.md).
 
 - The list of games can include real games, because the API fetches the public schedule. Assert on the six demo plays only, never on the games count.
 - Player plays also send the line, which can make Flow look up real game logs for a made-up player. Test prices on a moneyline.
-- Not driven yet: search, day picker, Add a play, Rescan. Rescan reaches real sources.
+- Not driven yet: search, Add a play, Rescan. Rescan reaches real sources.

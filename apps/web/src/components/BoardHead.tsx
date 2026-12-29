@@ -70,7 +70,7 @@ export function boardHead({ board, f, past, tz, scanning, onFilters, search, boo
       </>
     );
   else if (scanning) sub = <>Scanning now. New plays show up as they come in.</>;
-  else if (!scan) sub = <>No scan yet today. Press Scan to pull games, prices and game logs.</>;
+  else if (!scan) sub = <>No scan yet for this day. Press Scan to pull games, prices and game logs.</>;
   else
     sub = (
       <>

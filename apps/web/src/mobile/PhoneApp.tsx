@@ -18,7 +18,7 @@ import { tabOf, type Tab } from "./tabs";
 export interface PageProps {
   meta: Meta;
   today: string;
-  /** the day on screen (today unless a past day was picked) */
+  /** the day on screen (today unless another day was picked) */
   date: string;
   past: boolean;
   setDate: (iso: string) => void;
@@ -64,7 +64,7 @@ export function PhoneApp() {
   const [picked, setPicked] = useState<string | undefined>();
   const date = picked ?? today;
   const { data: rawBoard, error: boardErr } = useBoard(date);
-  const past = !!date && !!today && date !== today;
+  const past = !!date && !!today && date < today;
   const { board, books, book, setBook } = useBook(rawBoard, meta, past);
   const { theme, toggle: toggleTheme } = useTheme();
   const [fmt, setFmt] = useOddsFormat(meta);

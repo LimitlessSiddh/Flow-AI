@@ -1094,28 +1094,29 @@
 }
 
 /* Five tabs need more room in the top bar: drop the least needed words first. */
-@media (max-width: 1420px) {
+@media (max-width: 1560px) {
   .top .meta {
     display: none;
   }
 }
-@media (max-width: 1180px) {
+@media (max-width: 1320px) {
   .top .wrap {
     gap: 12px;
   }
   .top .when {
     padding-left: 12px;
   }
-  .top .tb:not(.icon) {
+  /* the bar only: the calendar opens inside .top and keeps its words */
+  .top > .wrap .tb:not(.icon) {
     width: 34px;
     padding: 0;
     justify-content: center;
   }
-  .top .tb span {
+  .top > .wrap .tb span {
     display: none;
   }
 }
-@media (max-width: 960px) {
+@media (max-width: 1040px) {
   .top .wrap {
     gap: 8px;
   }

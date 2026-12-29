@@ -2,9 +2,9 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { DaySummary } from "@flow/core";
 import { useDates } from "../hooks/queries";
-import { fmtDay, fmtMoney, isoOf, parseIso } from "../lib/format";
+import { fmtDay, fmtMoney, isoOf, parseIso, shiftDay } from "../lib/format";
 
-const MIN_DAY_OFFSET = 200; // how far back the calendar goes
+const DAY_RANGE = 200; // how far the calendar goes, back and ahead
 const PEEK_W = 228; // hover card width, matches .cal-peek in app.css
 
 export function DatePicker({
@@ -21,8 +21,8 @@ export function DatePicker({
   onClose: () => void;
 }) {
   const sel = parseIso(date);
-  const t = parseIso(today);
-  const min = new Date(t.getFullYear(), t.getMonth(), t.getDate() - MIN_DAY_OFFSET);
+  const min = shiftDay(today, -DAY_RANGE);
+  const max = shiftDay(today, DAY_RANGE);
   const [month, setMonth] = useState(new Date(sel.getFullYear(), sel.getMonth(), 1));
   const ref = useRef<HTMLDivElement>(null);
   const [peek, setPeek] = useState<{ iso: string; x: number; y: number; below: boolean } | null>(null);
@@ -32,7 +32,6 @@ export function DatePicker({
   const days = new Date(y, m + 1, 0).getDate();
   const { data: summary } = useDates(isoOf(new Date(y, m, 1)), isoOf(new Date(y, m, days)), true);
   const byDay = new Map((summary ?? []).map((d) => [d.date, d]));
-  const yest = isoOf(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1));
   const rect = anchor?.getBoundingClientRect();
 
   useEffect(() => {
@@ -52,7 +51,7 @@ export function DatePicker({
   const cells = [];
   for (let d = 1; d <= days; d++) {
     const iso = isoOf(new Date(y, m, d));
-    const off = iso > today || parseIso(iso) < min;
+    const off = iso < min || iso > max;
     const s = byDay.get(iso);
     const profit = s?.profit ?? 0;
     const money = profit > 0 ? "up" : profit < 0 ? "down" : "";
@@ -100,7 +99,7 @@ export function DatePicker({
       <div className="cal-head">
         <button
           className="tb icon"
-          disabled={new Date(y, m, 1) <= min}
+          disabled={isoOf(new Date(y, m, 1)) <= min}
           aria-label="Previous month"
           onClick={() => setMonth(new Date(y, m - 1, 1))}
         >
@@ -109,7 +108,7 @@ export function DatePicker({
         <b>{month.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</b>
         <button
           className="tb icon"
-          disabled={new Date(y, m + 1, 1) > t}
+          disabled={isoOf(new Date(y, m + 1, 1)) > max}
           aria-label="Next month"
           onClick={() => setMonth(new Date(y, m + 1, 1))}
         >
@@ -128,11 +127,14 @@ export function DatePicker({
         {cells}
       </div>
       <div className="cal-quick">
+        <button className="tb" onClick={() => onPick(shiftDay(today, -1))}>
+          Yesterday
+        </button>
         <button className="tb" onClick={() => onPick(today)}>
           Today
         </button>
-        <button className="tb" onClick={() => onPick(yest)}>
-          Yesterday
+        <button className="tb" onClick={() => onPick(shiftDay(today, 1))}>
+          Tomorrow
         </button>
       </div>
       {peek && byDay.get(peek.iso) && <DayPeek iso={peek.iso} s={byDay.get(peek.iso)!} at={peek} />}
