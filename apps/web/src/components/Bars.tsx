@@ -1,5 +1,5 @@
 import type { Board } from "@flow/core";
-import { fmtDay } from "../lib/format";
+import { dayName, fmtDay } from "../lib/format";
 
 export function HelpPanel() {
   return (
@@ -51,13 +51,16 @@ export function ScanBar({ steps }: { steps: { text: string; level: string }[] })
   );
 }
 
-export function PastBar({
+/** Shown on any day but today: which day this is, how it did if it is over, and the way back. */
+export function DayBar({
   board,
+  today,
   onToday,
   onSettle,
   settling,
 }: {
   board: Board;
+  today: string;
   onToday: () => void;
   onSettle: () => void;
   settling: boolean;
@@ -65,12 +68,15 @@ export function PastBar({
   const hot = board.plays.filter((p) => p.tier === "Hot" && p.result && !p.result.push);
   const hw = hot.filter((p) => p.result!.won).length;
   const { won, lost, pending } = board.record;
+  const ahead = board.date > today;
   return (
     <div className="pastbar">
       <div className="wrap">
         <span>
           <b>{fmtDay(board.date)}</b>
-          {won + lost > 0 ? (
+          {ahead ? (
+            ` · ${dayName(board.date, today)}`
+          ) : won + lost > 0 ? (
             hot.length ? (
               <>
                 {" "}
@@ -88,7 +94,7 @@ export function PastBar({
             " · No plays saved for this day"
           )}
         </span>
-        {pending > 0 && (
+        {!ahead && pending > 0 && (
           <button className="tb" onClick={onSettle} disabled={settling}>
             {settling ? "Grading" : `Grade ${pending} results`}
           </button>

@@ -2,10 +2,10 @@ import type { DaySummary } from "@flow/core";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { useDates } from "../../../hooks/queries";
-import { fmtDay, fmtMoney, isoOf, parseIso } from "../../../lib/format";
+import { fmtDay, fmtMoney, isoOf, parseIso, shiftDay } from "../../../lib/format";
 import { BigButton, IconButton, Sheet } from "../../phone-ui";
 
-const BACK_DAYS = 200; // how far back the calendar goes, same as the desktop
+const DAY_RANGE = 200; // how far the calendar goes, back and ahead, same as the desktop
 
 /**
  * Pick a day. On a phone there's no hover, so tapping a day shows its card under the month
@@ -24,8 +24,8 @@ export function CalendarSheet({
   today: string;
   onPick: (iso: string) => void;
 }) {
-  const t = parseIso(today);
-  const min = new Date(t.getFullYear(), t.getMonth(), t.getDate() - BACK_DAYS);
+  const min = shiftDay(today, -DAY_RANGE);
+  const max = shiftDay(today, DAY_RANGE);
   const [sel, setSel] = useState(date);
   const [month, setMonth] = useState(() => {
     const d = parseIso(date);
@@ -47,7 +47,8 @@ export function CalendarSheet({
   const days = new Date(y, m + 1, 0).getDate();
   const { data } = useDates(isoOf(new Date(y, m, 1)), isoOf(new Date(y, m, days)), open);
   const byDay = new Map((data ?? []).map((d) => [d.date, d]));
-  const yest = isoOf(new Date(t.getFullYear(), t.getMonth(), t.getDate() - 1));
+  const yest = shiftDay(today, -1);
+  const tom = shiftDay(today, 1);
   const pick = (iso: string) => {
     onPick(iso);
     onClose();
@@ -56,7 +57,7 @@ export function CalendarSheet({
   const cells = [];
   for (let d = 1; d <= days; d++) {
     const iso = isoOf(new Date(y, m, d));
-    const off = iso > today || parseIso(iso) < min;
+    const off = iso < min || iso > max;
     const s = byDay.get(iso);
     const profit = s?.profit ?? 0;
     cells.push(
@@ -93,14 +94,14 @@ export function CalendarSheet({
         <IconButton
           I={ChevronLeft}
           label="Previous month"
-          disabled={new Date(y, m, 1) <= min}
+          disabled={isoOf(new Date(y, m, 1)) <= min}
           onClick={() => setMonth(new Date(y, m - 1, 1))}
         />
         <b>{month.toLocaleDateString("en-US", { month: "long", year: "numeric" })}</b>
         <IconButton
           I={ChevronRight}
           label="Next month"
-          disabled={new Date(y, m + 1, 1) > t}
+          disabled={isoOf(new Date(y, m + 1, 1)) > max}
           onClick={() => setMonth(new Date(y, m + 1, 1))}
         />
       </div>
@@ -117,11 +118,14 @@ export function CalendarSheet({
       </div>
       <DayCard iso={sel} s={byDay.get(sel)} />
       <div className="m-chips m-cal-quick">
+        <button className="m-chip" aria-pressed={sel === yest} onClick={() => pick(yest)}>
+          Yesterday
+        </button>
         <button className="m-chip" aria-pressed={sel === today} onClick={() => pick(today)}>
           Today
         </button>
-        <button className="m-chip" aria-pressed={sel === yest} onClick={() => pick(yest)}>
-          Yesterday
+        <button className="m-chip" aria-pressed={sel === tom} onClick={() => pick(tom)}>
+          Tomorrow
         </button>
       </div>
       <p className="m-group-foot">

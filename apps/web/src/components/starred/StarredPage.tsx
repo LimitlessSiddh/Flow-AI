@@ -196,7 +196,7 @@ export function useStarred({
 export function StarredPage({
   board,
   date,
-  past,
+  today,
   fmt,
   tz,
   goal: savedGoal,
@@ -206,7 +206,7 @@ export function StarredPage({
 }: {
   board: Board;
   date: string;
-  past: boolean;
+  today: string;
   fmt: OddsFormat;
   tz: string;
   goal: number;
@@ -341,7 +341,7 @@ export function StarredPage({
       <PageHead
         title="Starred"
         label="Starred plays"
-        sub={`${past ? `${fmtDay(date)}. ` : ""}Line up the plays you liked, scratch the risky ones, keep your final list.`}
+        sub={`${date !== today ? `${fmtDay(date)}. ` : ""}Line up the plays you liked, scratch the risky ones, keep your final list.`}
         tiles={[
           { label: "Starred", value: starred.length },
           { label: "To review", value: review.length },

@@ -19,7 +19,7 @@ import {
   finalListText,
   useStarred,
 } from "../../components/starred/StarredPage";
-import { fmtDay, pct0 } from "../../lib/format";
+import { dayName, fmtDay, pct0 } from "../../lib/format";
 import { load, save } from "../../lib/store";
 import type { PageProps } from "../PhoneApp";
 import { BigButton, Ico, LargeTitle, Segmented, Sheet } from "../phone-ui";
@@ -58,7 +58,7 @@ export function PhoneStarred(p: PageProps) {
 }
 
 function Starred(p: PageProps & { board: NonNullable<PageProps["board"]> }) {
-  const { board, date, past, fmt, tz, toast } = p;
+  const { board, date, fmt, tz, toast } = p;
   const [ticks, setTicks] = useState<string[]>([]);
   const [selecting, setSelecting] = useState(false);
   const [compare, setCompare] = useState(false);
@@ -136,7 +136,7 @@ function Starred(p: PageProps & { board: NonNullable<PageProps["board"]> }) {
     <div className={`ms${selecting ? " is-selecting" : ""}`}>
       <LargeTitle
         title="Starred"
-        sub={past ? `${fmtDay(date)} · a past day` : `Today · ${fmtDay(date)}`}
+        sub={`${dayName(date, p.today)} · ${fmtDay(date)}`}
         actions={
           seg === "review" && rows.length > 0 ? (
             <button

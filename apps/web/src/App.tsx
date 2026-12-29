@@ -1,7 +1,7 @@
 import type { PlaySummary } from "@flow/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddPlayDialog } from "./components/AddPlayDialog";
-import { HelpPanel, PastBar, ScanBar } from "./components/Bars";
+import { HelpPanel, DayBar, ScanBar } from "./components/Bars";
 import { BoardHead } from "./components/BoardHead";
 import { PlayDetailPanel } from "./components/detail/PlayDetailPanel";
 import { BookPicker } from "./components/BookPicker";
@@ -50,7 +50,7 @@ function DesktopApp() {
   const [picked, setDate] = useState<string | undefined>();
   const date = picked ?? today;
   const { data: rawBoard, error: boardErr } = useBoard(date);
-  const past = !!date && !!today && date !== today;
+  const past = !!date && !!today && date < today;
   const { board, books, book, setBook } = useBook(rawBoard, meta, past);
 
   const [f, setF] = useState<FilterState>(() => savedFiltersFor(load("flow-filters", {}), localDay()));
@@ -100,7 +100,7 @@ function DesktopApp() {
   const dismiss = (id: string) => {
     state.mutate({ id, patch: { dismissed: true } });
     select(null);
-    showToast("Dismissed. It won't show again today.", () =>
+    showToast("Dismissed. It won't show on this board again.", () =>
       state.mutate({ id, patch: { dismissed: false } }),
     );
   };
@@ -220,8 +220,8 @@ function DesktopApp() {
   const emptyHint =
     searching && !found.length ? (
       <>
-        <b>No plays for {searchWho} today.</b>Flow only lists players and teams in today's games. Try a last
-        name or a team, like Lakers.
+        <b>No plays for {searchWho} on this board.</b>Flow only lists players and teams in this day's games.
+        Try a last name or a team, like Lakers.
       </>
     ) : searching ? (
       <>
@@ -241,8 +241,8 @@ function DesktopApp() {
       </>
     ) : noScanYet ? (
       <>
-        <b>No scan yet today.</b>Press Scan to pull today's games, prices and game logs. It takes a minute or
-        two.
+        <b>No scan yet for this day.</b>Press Scan to pull its games, prices and game logs. It takes a minute
+        or two.
       </>
     ) : past && !board?.plays.length ? (
       <>
@@ -297,7 +297,7 @@ function DesktopApp() {
             key={date}
             board={board}
             date={date}
-            past={past}
+            today={today ?? date}
             fmt={fmt}
             tz={tz}
             goal={Number(meta.settings.listGoal) || 10}
@@ -310,9 +310,10 @@ function DesktopApp() {
         ))}
       {view === "board" && (
         <>
-          {past && board && (
-            <PastBar
+          {date && today && date !== today && board && (
+            <DayBar
               board={board}
+              today={today}
               onToday={() => today && changeDate(today)}
               onSettle={settle}
               settling={settling}

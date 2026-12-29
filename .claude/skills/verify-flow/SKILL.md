@@ -35,7 +35,7 @@ the code hasn't changed since `up`. `run` does this first and refuses to go on i
 
 ```sh
 node $V run all            # every journey
-node $V run board          # one journey: board, book, starred, record, research, climb, scorecard, phone
+node $V run board          # one journey: board, days, book, starred, record, research, climb, scorecard, phone
 node $V look "My record"   # open a page, print its roles and names, save a screenshot
 node $V look --phone       # the same at iPhone 12 Pro Max size
 ```

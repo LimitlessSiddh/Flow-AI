@@ -51,6 +51,14 @@ const mk = (league: League, away: TeamRef, home: TeamRef, hour: number): Game =>
   sourceId: "demo",
 });
 const games = [mk("NBA", T.BOS, T.ORL, 19), mk("NBA", T.DEN, T.PHX, 21), mk("NHL", T.TOR, T.DET, 19)];
+// Tomorrow has one game, so the day picker has a day ahead to open.
+const tomorrow = addDays(date, 1);
+const ahead: Game = {
+  ...games[0]!,
+  id: games[0]!.id.replace(date, tomorrow),
+  date: tomorrow,
+  startTime: new Date(Date.parse(games[0]!.startTime) + 86_400_000).toISOString(),
+};
 let seed = 7;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 const series = (n: number, base: number, trend: number, spread: number) =>
@@ -132,7 +140,7 @@ const results = (code: string): TeamGameResult[] =>
   });
 const src = (league: League): LeagueSource => ({
   league,
-  games: async () => games.filter((g) => g.league === league),
+  games: async (d) => [...games, ahead].filter((g) => g.league === league && g.date === d),
   teamResults: async (tm) => results(tm.code),
   roster: async (tm) => players.filter((p) => p.team === tm.code),
   playerLog: async (p) =>
@@ -222,10 +230,12 @@ for (const g of games) {
     retrievedAt: now,
   });
 }
+quotes.push(...quotes.filter((q) => q.gameId === games[0]!.id).map((q) => ({ ...q, gameId: ahead.id })));
 const deps: ScanDeps = {
   sources: { NBA: src("NBA"), NFL: src("NFL"), NHL: src("NHL") },
   odds: null,
-  espnLines: async (lg) => quotes.filter((q) => games.find((g) => g.id === q.gameId)?.league === lg),
+  espnLines: async (lg) =>
+    quotes.filter((q) => [...games, ahead].find((g) => g.id === q.gameId)?.league === lg),
   research: {
     name: "Demo",
     research: async (f) => ({
@@ -243,6 +253,7 @@ const deps: ScanDeps = {
 await runScan(db, { ...cfg, researchTopN: 2 }, date, deps);
 const first = db.query.plays.findFirst();
 if (first) setPlayState(db, (await first)!.id, { saved: true });
+await runScan(db, { ...cfg, researchTopN: 0 }, tomorrow, deps);
 
 // Made-up graded history for the last two weeks, so the My record page has something to show.
 const kinds = ["prop", "prop", "prop", "moneyline", "spread", "total"] as const;

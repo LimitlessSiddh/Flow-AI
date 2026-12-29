@@ -121,14 +121,14 @@ function Screen({
   );
 }
 
-/** Pinned to the bottom, in thumb reach: log it as your bet, or dismiss it for today. */
+/** Pinned to the bottom, in thumb reach: log it as your bet, or dismiss it from this board. */
 function Actions({ p, past, fmt, onBack, toast }: Props & { p: PlayDetail }) {
   const { logBet, logging } = usePlayActions(p, fmt, toast);
   const st = usePlayState();
   const dismiss = () => {
     st.mutate({ id: p.id, patch: { dismissed: true } });
     onBack();
-    toast("Dismissed. It won't show again today.", () =>
+    toast("Dismissed. It won't show on this board again.", () =>
       st.mutate({ id: p.id, patch: { dismissed: false } }),
     );
   };
@@ -147,7 +147,7 @@ function Actions({ p, past, fmt, onBack, toast }: Props & { p: PlayDetail }) {
         </button>
       )}
       {!past && (
-        <button className="m-big quiet m-dismiss" aria-label="Dismiss for today" onClick={dismiss}>
+        <button className="m-big quiet m-dismiss" aria-label="Dismiss" onClick={dismiss}>
           <Ico I={X} small />
         </button>
       )}

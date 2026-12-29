@@ -16,7 +16,7 @@ import {
   shownByGame,
   type FilterState,
 } from "../../lib/filters";
-import { fmtDay } from "../../lib/format";
+import { dayName, fmtDay } from "../../lib/format";
 import { buildIndex, EMPTY_SEARCH, runSearch, type SearchQuery } from "../../lib/search";
 import { load, save } from "../../lib/store";
 import type { PageProps } from "../PhoneApp";
@@ -112,10 +112,10 @@ export function PhoneBoard(p: PageProps) {
         sub={
           <span className="m-daybar">
             <button className="m-date" onClick={() => setSheet("date")} aria-label="Pick a day">
-              {date === today ? "Today" : "Past day"} · {fmtDay(date)}
+              {dayName(date, today)} · {fmtDay(date)}
               <Ico I={ChevronDown} small />
             </button>
-            {past && (
+            {date !== today && (
               <button className="m-date quiet" onClick={() => p.setDate(today)}>
                 Back to today
               </button>
@@ -251,12 +251,12 @@ export function PhoneBoard(p: PageProps) {
             <div className="m-empty">
               {searching && !found.length ? (
                 <>
-                  <b>No plays for that search today.</b>Flow only lists players and teams in today's games.
+                  <b>No plays for that search.</b>Flow only lists players and teams in this day's games.
                 </>
               ) : !board.scan && !board.plays.length && !past ? (
                 <>
-                  <b>No scan yet today.</b>Tap Rescan to pull today's games, prices and game logs. It takes a
-                  minute or two.
+                  <b>No scan yet for this day.</b>Tap Rescan to pull its games, prices and game logs. It takes
+                  a minute or two.
                 </>
               ) : past && !board.plays.length ? (
                 <>

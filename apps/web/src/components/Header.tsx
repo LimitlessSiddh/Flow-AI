@@ -1,7 +1,7 @@
 import type { Board, OddsFormat } from "@flow/core";
 import { Calendar, ChevronDown, CircleHelp, Moon, Plus, RefreshCw, Sun } from "lucide-react";
 import { useState } from "react";
-import { fmtDay } from "../lib/format";
+import { dayName, fmtDay } from "../lib/format";
 import { Brand } from "./Brand";
 import { DatePicker } from "./DatePicker";
 
@@ -29,7 +29,7 @@ export function Header(props: {
 }) {
   const [calOpen, setCalOpen] = useState(false);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
-  const isPast = props.date !== props.today;
+  const isPast = props.date < props.today;
   const scan = props.board?.scan;
   const week = props.board?.week;
   return (
@@ -67,7 +67,9 @@ export function Header(props: {
             >
               <Calendar className="ico" />
               <span>
-                {props.date === props.today ? <span className="today-pre">Today · </span> : ""}
+                {props.date >= props.today && (
+                  <span className="today-pre">{dayName(props.date, props.today)} · </span>
+                )}
                 {fmtDay(props.date)}
               </span>
               <ChevronDown className="ico" />

@@ -24,6 +24,19 @@ export const parseIso = parse;
 export const fmtDay = (iso: string) =>
   parse(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
+/** The day `n` days from this one: shiftDay("2026-12-31", 1) → "2027-01-01" */
+export function shiftDay(iso: string, n: number): string {
+  const d = parse(iso);
+  return isoOf(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+}
+
+/** Where a day sits next to today, in one or two words. */
+export function dayName(iso: string, today: string): "Today" | "Tomorrow" | "Coming up" | "Past day" {
+  if (iso === today) return "Today";
+  if (iso < today) return "Past day";
+  return iso === shiftDay(today, 1) ? "Tomorrow" : "Coming up";
+}
+
 export function fmtTime(isoInstant: string, tz: string): string {
   return new Date(isoInstant).toLocaleTimeString("en-US", {
     hour: "numeric",
