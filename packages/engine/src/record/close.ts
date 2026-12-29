@@ -6,6 +6,7 @@ import {
   games as gamesT,
   gte,
   inArray,
+  isNull,
   lte,
   picks as picksT,
   playHistory,
@@ -61,21 +62,7 @@ export async function captureCloses(
     .filter((g) => g.status === "scheduled");
   if (!soon.length) return { games: 0, updated: 0 };
   const ids = soon.map((g) => g.id);
-  const targets: Target[] = [
-    ...db
-      .select()
-      .from(playHistory)
-      .where(and(inArray(playHistory.gameId, ids), eq(playHistory.onBoard, true)))
-      .all()
-      .map((h) => ({ ...h, table: "history" as const, id: h.playId })),
-    ...db
-      .select()
-      .from(picksT)
-      .where(inArray(picksT.gameId, ids))
-      .all()
-      .filter((p) => !p.outcome)
-      .map((p) => ({ ...p, table: "pick" as const, gameId: p.gameId! })),
-  ];
+  const targets = targetsFor(db, ids);
   if (!targets.length) return { games: 0, updated: 0 };
 
   const quotes: Quote[] = [];
@@ -96,11 +83,41 @@ export async function captureCloses(
   }
   if (deps.odds) quotes.push(...(await propCloses(db, deps.odds, soon, targets, now, creditsHeld(cfg, now))));
 
+  const updated = saveCloses(db, targets, quotes, cfg, { at: now, source: "live" });
+  return { games: soon.length, updated };
+}
+
+/** On-board plays and picks on these games. Picks that already have a result only when asked. */
+function targetsFor(db: Db, gameIds: string[], graded = false): Target[] {
+  return [
+    ...db
+      .select()
+      .from(playHistory)
+      .where(and(inArray(playHistory.gameId, gameIds), eq(playHistory.onBoard, true)))
+      .all()
+      .map((h) => ({ ...h, table: "history" as const, id: h.playId })),
+    ...db
+      .select()
+      .from(picksT)
+      .where(inArray(picksT.gameId, gameIds))
+      .all()
+      .filter((p) => graded || !p.outcome)
+      .map((p) => ({ ...p, table: "pick" as const, gameId: p.gameId! })),
+  ];
+}
+
+/** Give each target its closing price: the same line first, then your book order. */
+function saveCloses(
+  db: Db,
+  targets: Target[],
+  quotes: Quote[],
+  cfg: Pick<CloseConfig, "bookmakers">,
+  { at, source }: { at: Date; source: "live" | "recovered" },
+): number {
   const rank = (b: string) => {
     const i = cfg.bookmakers.indexOf(b);
     return i >= 0 ? i : 100;
   };
-  const at = now.toISOString();
   let updated = 0;
   db.transaction((tx) => {
     for (const t of targets) {
@@ -116,13 +133,73 @@ export async function captureCloses(
           (a, b) => Number(b.line === t.line) - Number(a.line === t.line) || rank(a.book) - rank(b.book),
         )[0];
       if (!match) continue;
-      const close = { closeOdds: match.odds, closeLine: match.line, closeBook: match.bookTitle, closeAt: at };
-      if (t.table === "history") tx.update(playHistory).set(close).where(eq(playHistory.playId, t.id)).run();
-      else tx.update(picksT).set(close).where(eq(picksT.id, t.id)).run();
-      updated++;
+      const close = {
+        closeOdds: match.odds,
+        closeLine: match.line,
+        closeBook: match.bookTitle,
+        closeAt: at.toISOString(),
+        closeSource: source,
+      };
+      // a recovered price only fills a blank, even if a live one landed while ESPN was answering
+      const blank = (col: typeof playHistory.closeAt | typeof picksT.closeAt) =>
+        source === "recovered" ? isNull(col) : undefined;
+      const r =
+        t.table === "history"
+          ? tx
+              .update(playHistory)
+              .set(close)
+              .where(and(eq(playHistory.playId, t.id), blank(playHistory.closeAt)))
+              .run()
+          : tx
+              .update(picksT)
+              .set(close)
+              .where(and(eq(picksT.id, t.id), blank(picksT.closeAt)))
+              .run();
+      updated += r.changes;
     }
   });
-  return { games: soon.length, updated };
+  return updated;
+}
+
+/**
+ * Closing prices the Mac slept through: ESPN keeps DraftKings' closing game lines after the game, free. Fills
+ * finished games between the two dates and only where there's no closing price. Props aren't covered.
+ * Safe to run any number of times.
+ */
+export async function recoverCloses(
+  db: Db,
+  deps: Pick<ScanDeps, "espnCloses" | "now">,
+  cfg: Pick<CloseConfig, "bookmakers">,
+  { from, to }: { from: string; to: string },
+): Promise<{ games: number; updated: number }> {
+  if (!deps.espnCloses) return { games: 0, updated: 0 };
+  const over = db
+    .select()
+    .from(gamesT)
+    .where(and(gte(gamesT.date, from), lte(gamesT.date, to), eq(gamesT.status, "final")))
+    .all();
+  const targets = targetsFor(
+    db,
+    over.map((g) => g.id),
+    true,
+  ).filter((t) => t.kind !== "prop" && !t.closeAt);
+  const missing = new Set(targets.map((t) => t.gameId));
+  const byKey = new Map<string, GameRow[]>();
+  for (const g of over.filter((x) => missing.has(x.id))) {
+    const k = `${g.league}|${g.date}`;
+    byKey.set(k, [...(byKey.get(k) ?? []), g]);
+  }
+  const quotes: Quote[] = [];
+  for (const [k, gs] of byKey) {
+    const [league, date] = k.split("|") as [League, string];
+    try {
+      quotes.push(...(await deps.espnCloses(league, date, gs.map(asGame))));
+    } catch {
+      /* ESPN is down for this league: the next grading run tries again */
+    }
+  }
+  const updated = saveCloses(db, targets, quotes, cfg, { at: deps.now(), source: "recovered" });
+  return { games: new Set(quotes.map((q) => q.gameId)).size, updated };
 }
 
 const triedKey = (gameId: string) => `prop_close_tried:${gameId}`;

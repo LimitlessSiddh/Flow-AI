@@ -196,6 +196,19 @@ describe("a saved bet's price", () => {
     expect(bet).toMatchObject({ line: 2.5, odds: -200, book: "betway" });
   });
 
+  it("uses a close seen before the start, never one recovered after the game", () => {
+    pickFromPlay(db, ID, o);
+    const close = { closeOdds: -150, closeLine: 1.5, closeBook: "DraftKings", closeAt: BEFORE };
+    db.update(picks)
+      .set({ ...close, closeSource: "recovered" })
+      .run();
+    expect(fillPickPrices(db, o.bookOrder)).toHaveLength(0);
+    expect(pick().odds).toBeNull();
+    db.update(picks).set({ closeSource: "live" }).run();
+    fillPickPrices(db, o.bookOrder);
+    expect(pick()).toMatchObject({ odds: -150, book: "draftkings", priceFrom: "close" });
+  });
+
   it("follows a Betway price you type on the play after saving the bet", () => {
     pickFromPlay(db, ID, o);
     setManualPrice(db, ID, -110, null);
