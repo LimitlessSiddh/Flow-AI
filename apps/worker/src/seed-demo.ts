@@ -379,6 +379,14 @@ importResearch(db, {
         },
       },
     }),
+    claim("overs-hot", "hot shooters carry it", "no_edge", "Same as everyone else.", {
+      project: "demo-overs",
+      headline: { value: "–$4", label: "per $100 bet", tone: "neg" },
+    }),
+    claim("overs-early", "the early price is better", "idea", "Not tested yet.", {
+      project: "demo-overs",
+      headline: { value: "–", label: "no data yet" },
+    }),
     claim("home-dogs", "Home underdogs are underpriced", "idea", "Not tested yet.", {
       headline: { value: "–", label: "no data yet" },
     }),

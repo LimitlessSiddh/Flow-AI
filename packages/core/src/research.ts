@@ -81,6 +81,8 @@ export interface Research {
   claim: string;
   sport: string;
   verdict: ResearchVerdict;
+  /** id of the project this test belongs to */
+  project?: string;
   /** the test proved a profit, not just a better guess */
   profitable?: boolean;
   /** one line for the list */

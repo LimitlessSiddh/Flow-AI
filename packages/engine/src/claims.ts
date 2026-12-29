@@ -51,6 +51,7 @@ const Study = z
     sport: z.string().min(1),
     verdict: z.enum(["testing", "works", "promising", "no_edge", "idea"]),
     started: Day,
+    project: Id.optional(),
     finding: z.string(),
     answer: z.string(),
     profitable: z.boolean().optional(),

@@ -14,7 +14,10 @@ import {
 /** Everything on a claim's page that isn't a column. Same shape as `Research` in core. */
 export type ResearchBody = Pick<Research, "finding" | "answer" | "support" | "against" | "changed" | "test"> &
   Partial<
-    Pick<Research, "profitable" | "headline" | "mini" | "read" | "proof" | "table" | "next" | "report">
+    Pick<
+      Research,
+      "project" | "profitable" | "headline" | "mini" | "read" | "proof" | "table" | "next" | "report"
+    >
   > & { target?: { stop: number; full: number } };
 
 const json = <T>(name: string) => text(name, { mode: "json" }).$type<T>();

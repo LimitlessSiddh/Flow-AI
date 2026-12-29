@@ -40,7 +40,10 @@ function Verdict({ v }: { v: ResearchVerdict }) {
   );
 }
 
-const lastUpdate = (r: Research) => r.updates.reduce((a, u) => (u.date > a ? u.date : a), r.started);
+const lastUpdate = (...rs: Research[]) =>
+  rs.flatMap((r) => [r.started, ...r.updates.map((u) => u.date)]).reduce((a, d) => (d > a ? d : a));
+const byVerdict = (a: Research, b: Research) =>
+  ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || lastUpdate(b).localeCompare(lastUpdate(a));
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 const hashId = () => /^#research-(.+)$/.exec(location.hash)?.[1] ?? null;
 
@@ -77,6 +80,10 @@ export function ResearchPage(props: ResearchPageProps) {
   });
 
   const item = items.find((r) => r.id === open);
+  const testsOf = (id: string) => items.filter((r) => r.project === id).sort(byVerdict);
+  // a test shows inside its project, not as a claim of its own
+  const parentOf = (r: Research) => items.find((p) => p.id === r.project);
+  const claims = items.filter((r) => !parentOf(r));
   const dialog = adding && (
     <ClaimDialog
       onClose={() => setAdding(false)}
@@ -88,25 +95,31 @@ export function ResearchPage(props: ResearchPageProps) {
       }}
     />
   );
-  if (item)
+  if (item) {
+    const parent = parentOf(item);
     return (
       <div className={phone ? "rs phone" : "rs"}>
-        <Post key={item.id} r={item} phone={phone} onBack={() => setOpen(null)} onNote={props.onNote} />
+        <Post
+          key={item.id}
+          r={item}
+          tests={testsOf(item.id)}
+          inside={parent?.claim}
+          phone={phone}
+          onOpen={setOpen}
+          onBack={() => setOpen(parent?.id ?? null)}
+          onNote={props.onNote}
+        />
       </div>
     );
+  }
 
-  const count = (v: ResearchVerdict) => items.filter((r) => r.verdict === v).length;
-  const shown = items
-    .filter((r) => !filter || r.verdict === filter)
-    .sort(
-      (a, b) =>
-        ORDER.indexOf(a.verdict) - ORDER.indexOf(b.verdict) || lastUpdate(b).localeCompare(lastUpdate(a)),
-    );
+  const count = (v: ResearchVerdict) => claims.filter((r) => r.verdict === v).length;
+  const shown = claims.filter((r) => !filter || r.verdict === filter).sort(byVerdict);
   const sub = (
     <>
-      <b>{plural(items.length, "claim")}</b> so far.{" "}
-      {items.some((r) => r.profitable)
-        ? `${items.filter((r) => r.profitable).length} proven to make money.`
+      <b>{plural(claims.length, "claim")}</b> so far.{" "}
+      {claims.some((r) => r.profitable)
+        ? `${claims.filter((r) => r.profitable).length} proven to make money.`
         : "None has proven it makes money yet, and that's worth knowing before you bet on it."}
     </>
   );
@@ -163,29 +176,7 @@ export function ResearchPage(props: ResearchPageProps) {
       {shown.length ? (
         <ul className="rs-list">
           {shown.map((r) => (
-            <li key={r.id}>
-              <button className="rs-row" onClick={() => setOpen(r.id)}>
-                <Verdict v={r.verdict} />
-                <span className="rs-main">
-                  <span className="rs-claim">{r.claim}</span>
-                  <span className="rs-find">{r.finding}</span>
-                  <span className="rs-meta">
-                    <span>{r.sport}</span>
-                    <span>{fmtDay(lastUpdate(r))}</span>
-                    <span className="rs-cnt">
-                      <MessageSquare className="ico" aria-hidden="true" />
-                      {plural(r.updates.length, "update")}
-                    </span>
-                  </span>
-                </span>
-                <span className={`rs-num ${r.headline.tone ?? ""}`}>
-                  <b>{r.headline.value}</b>
-                  <small>{r.headline.label}</small>
-                  <MiniMeter m={r.mini} p={r.progress} />
-                </span>
-                <ChevronRight className="ico rs-go" aria-hidden="true" />
-              </button>
-            </li>
+            <Row key={r.id} r={r} tests={testsOf(r.id)} onOpen={setOpen} />
           ))}
         </ul>
       ) : (
@@ -207,14 +198,57 @@ export function ResearchPage(props: ResearchPageProps) {
   );
 }
 
+/** One claim in the feed, or one test inside a project. */
+function Row({ r, tests = [], onOpen }: { r: Research; tests?: Research[]; onOpen: (id: string) => void }) {
+  return (
+    <li>
+      <button className="rs-row" onClick={() => onOpen(r.id)}>
+        <Verdict v={r.verdict} />
+        <span className="rs-main">
+          <span className="rs-claim">{r.claim}</span>
+          <span className="rs-find">{r.finding}</span>
+          <span className="rs-meta">
+            {!r.project && <span>{r.sport}</span>}
+            <span>{fmtDay(lastUpdate(r, ...tests))}</span>
+            {tests.length > 0 && (
+              <span className="rs-cnt">
+                <FlaskConical className="ico" aria-hidden="true" />
+                {plural(tests.length, "test")} inside
+              </span>
+            )}
+            <span className="rs-cnt">
+              <MessageSquare className="ico" aria-hidden="true" />
+              {plural(r.updates.length, "update")}
+            </span>
+          </span>
+        </span>
+        <span className={`rs-num ${r.headline.tone ?? ""}`}>
+          <b>{r.headline.value}</b>
+          <small>{r.headline.label}</small>
+          <MiniMeter m={r.mini} p={r.progress} />
+        </span>
+        <ChevronRight className="ico rs-go" aria-hidden="true" />
+      </button>
+    </li>
+  );
+}
+
 function Post({
   r,
+  tests,
+  inside,
   phone,
+  onOpen,
   onBack,
   onNote,
 }: {
   r: Research;
+  /** the tests inside this project */
+  tests: Research[];
+  /** the project this test sits in */
+  inside?: string;
   phone?: boolean;
+  onOpen: (id: string) => void;
   onBack: () => void;
   onNote: ResearchPageProps["onNote"];
 }) {
@@ -233,11 +267,11 @@ function Post({
   return (
     <article className="rs-post">
       {phone ? (
-        <NavBar back="Research" onBack={onBack} />
+        <NavBar back={inside ? "Project" : "Research"} onBack={onBack} />
       ) : (
         <button className="tb rs-back" onClick={onBack}>
           <ArrowLeft className="ico" />
-          All research
+          {inside ?? "All research"}
         </button>
       )}
       <header className="rs-head">
@@ -253,6 +287,16 @@ function Post({
 
       <div className="rs-cols">
         <div className="rs-body">
+          {tests.length > 0 && (
+            <section className="rs-tests">
+              <h2>Tests in this project</h2>
+              <ul className="rs-list">
+                {tests.map((t) => (
+                  <Row key={t.id} r={t} onOpen={onOpen} />
+                ))}
+              </ul>
+            </section>
+          )}
           {r.proof && (
             <section>
               {r.read && <Readout r={r.read} />}
