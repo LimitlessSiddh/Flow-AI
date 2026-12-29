@@ -17,7 +17,11 @@ export default async function research({ page, step, shot, api, url }) {
     await page.goto(url);
     await page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: "Research" }).click();
     await page.getByRole("heading", { name: "Research", level: 1 }).waitFor();
-    for (const c of await claims()) await page.getByText(c.claim, { exact: true }).waitFor();
+    for (const c of await claims()) {
+      const text = page.getByText(c.claim, { exact: true });
+      if (c.project) assert.equal(await text.count(), 0, `${c.claim} belongs inside its project`);
+      else await text.waitFor();
+    }
     await shot("list");
   });
   await step("a running test shows the count the API worked out from graded plays", async () => {
@@ -28,6 +32,15 @@ export default async function research({ page, step, shot, api, url }) {
     await page.getByText(`${progress.won}–${progress.lost} so far`).waitFor();
     await page.getByText(`${progress.waiting} waiting on results`).waitFor();
     await shot("post");
+  });
+  await step("a project opens its tests, and back returns to the project", async () => {
+    await row(/hot shooters/).click();
+    await page.getByRole("heading", { name: "Demo: hot shooters carry it", level: 1 }).waitFor();
+    await shot("test-inside");
+    const { claim: project } = await claim("demo-overs");
+    await page.getByRole("button", { name: project }).click();
+    await page.getByRole("heading", { name: "Tests in this project" }).waitFor();
+    await shot("project");
   });
   await step("a note is saved, and Undo takes it back", async () => {
     await page.getByRole("textbox", { name: "Add a note" }).fill("Try this on road games only");

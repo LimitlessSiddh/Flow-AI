@@ -194,6 +194,24 @@
   font-size: 13px;
 }
 
+/* Tests inside a project: the same row, sized for the post's column */
+.rs-tests .rs-list {
+  margin-top: 14px;
+}
+.rs-tests .rs-list li:last-child {
+  border-bottom: 0;
+}
+.rs-body > .rs-tests {
+  padding-bottom: 8px;
+}
+.rs-tests .rs-row {
+  grid-template-columns: 96px minmax(0, 1fr) 150px 16px;
+  gap: 0 18px;
+}
+.rs-tests .rs-claim {
+  font-size: 15px;
+}
+
 /* Drawings. Segments are cut by a mask over one exact-width fill, so size always equals the number. */
 .rs {
   --seg: 7px;

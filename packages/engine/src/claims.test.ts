@@ -70,6 +70,13 @@ describe("research claims", () => {
     expect(r!.headline).toEqual({ value: "2 / 4", label: "paper bets graded" });
   });
 
+  it("keeps which project a test belongs to", () => {
+    const db = openDb(":memory:");
+    importResearch(db, { studies: [study(), study({ id: "early", project: "streaks" })] });
+    const project = Object.fromEntries(listResearch(db).map((r) => [r.id, r.project]));
+    expect(project).toEqual({ streaks: undefined, early: "streaks" });
+  });
+
   it("reloading a file updates the study, keeps your notes and never doubles bets or updates", () => {
     const db = openDb(":memory:");
     importResearch(db, { studies: [study()], bets: [bet("a")] });
