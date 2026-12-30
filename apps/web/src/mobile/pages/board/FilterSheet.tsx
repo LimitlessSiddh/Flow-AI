@@ -1,5 +1,13 @@
 import type { BoardBook } from "@flow/core";
-import { DEFAULT_FILTERS, NO_NARROWING, type FilterState, type PickGroup } from "../../../lib/filters";
+import {
+  DEFAULT_FILTERS,
+  NO_NARROWING,
+  type FilterState,
+  type PickGroup,
+  type PickOptions,
+} from "../../../lib/filters";
+import { RatingPicker } from "../../../components/RatingPicker";
+import { ratingOn } from "../../../lib/ratingRange";
 import { BigButton, Cell, Segmented, Sheet, Switch } from "../../phone-ui";
 
 const MARKETS: { id: string; name: string }[] = [
@@ -23,7 +31,7 @@ const SORTS: { id: FilterState["sort"]; name: string }[] = [
 
 /** How many choices differ from a fresh board (sport and game live on the page, not here). */
 export function filterCount(f: FilterState): number {
-  const picked = Number(f.props.length > 0) + Number(f.positions.length > 0);
+  const picked = Number(f.props.length > 0) + Number(f.positions.length > 0) + Number(ratingOn(f.rating));
   return (
     picked +
     (
@@ -90,7 +98,7 @@ export function FilterSheet({
   /** plays the list shows with these filters */
   shown: number;
   /** prop types and positions to offer; undefined while the board loads */
-  picks?: { props: PickGroup[]; positions: PickGroup[] };
+  picks?: PickOptions;
   books: BoardBook[];
   book?: BoardBook;
   onBook: (key: string) => void;
@@ -163,6 +171,8 @@ export function FilterSheet({
       )}
       <p className="m-group-label">Side</p>
       <Segmented label="Side" options={SIDES} value={f.side} onChange={(side) => set({ side })} />
+      <p className="m-group-label">Player rating</p>
+      <RatingPicker value={f.rating} counts={picks?.ratings} onChange={(rating) => set({ rating })} />
       <p className="m-group-label">Flow Signal</p>
       <Segmented
         label="Flow Signal"

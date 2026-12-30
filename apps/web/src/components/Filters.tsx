@@ -1,6 +1,7 @@
-import type { FilterState, PickGroup } from "../lib/filters";
+import type { FilterState, PickOptions } from "../lib/filters";
 import { FilterMenu } from "./FilterMenu";
 import { Hint } from "./Hint";
+import { RatingMenu } from "./RatingPicker";
 
 export function Filters({
   f,
@@ -13,7 +14,7 @@ export function Filters({
   /** a search looks across every sport, so the sport tabs rest while it's on */
   searching?: boolean;
   /** prop types and positions to offer, with how many plays each has; undefined while the board loads */
-  picks?: { props: PickGroup[]; positions: PickGroup[] };
+  picks?: PickOptions;
 }) {
   return (
     <div className="filters">
@@ -95,6 +96,7 @@ export function Filters({
             <option value={80}>Hot only</option>
           </select>
         </label>
+        <RatingMenu value={f.rating} counts={picks?.ratings} onChange={(rating) => set({ rating })} />
         <Hint text="Watch plays carry a warning: thin sample, injury news, an old price or a big favorite.">
           <label className="check">
             <input type="checkbox" checked={!f.watch} onChange={(e) => set({ watch: !e.target.checked })} />{" "}
@@ -107,7 +109,7 @@ export function Filters({
             checked={f.savedOnly}
             onChange={(e) => set({ savedOnly: e.target.checked })}
           />{" "}
-          Starred only
+          Starred
         </label>
         <Hint
           on={f.lines === "estimated"}
@@ -124,7 +126,7 @@ export function Filters({
           </label>
         </Hint>
         <label className="sel fsort">
-          Sort
+          <span className="fsort-word">Sort</span>
           <select value={f.sort} onChange={(e) => set({ sort: e.target.value as FilterState["sort"] })}>
             <option value="rank">Best first</option>
             <option value="signal">Flow Signal</option>

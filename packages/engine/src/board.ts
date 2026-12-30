@@ -103,7 +103,8 @@ function summarize(
   pick: PickRow | undefined,
   o: BoardOptions,
   startTime: string | undefined,
-  streakPass: string | null = null,
+  streakPass: string | null,
+  overall: number | null,
 ): PlaySummary {
   const pr = pickPrice(prices, o.bookOrder);
   const value = betValue(p.model, pr?.odds ?? null);
@@ -116,6 +117,7 @@ function summarize(
     subject: p.subject,
     team: p.team,
     position: p.position,
+    overall,
     headshot: p.headshot,
     stat: p.stat,
     statLabel: p.stat ? (STAT_LABEL[p.stat as StatKey]?.label ?? p.stat) : p.kind,
@@ -190,6 +192,14 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
     .all();
   const starts = new Map(gameRows.map((g) => [g.id, g.startTime]));
   const myPicks = db.select().from(picksT).where(eq(picksT.date, date)).all();
+  // one lookup per player: most have several props on the board
+  const overalls = new Map<string, number | null>();
+  const overallOf = (p: PlayRow) => {
+    if (p.kind !== "prop") return null;
+    const key = `${p.gameId}|${p.team}|${p.subject}`;
+    if (!overalls.has(key)) overalls.set(key, playRating(db, p)?.overall ?? null);
+    return overalls.get(key)!;
+  };
   const plays = playRows.map((p) => ({
     ...summarize(
       p,
@@ -200,6 +210,7 @@ export function getBoard(db: Db, date: string, o: BoardOptions): Board {
       o,
       starts.get(p.gameId),
       streakPassFor(db, p, o),
+      overallOf(p),
     ),
     books: offersFor(
       p.line,
@@ -262,13 +273,24 @@ export function getPlay(db: Db, id: string, o: BoardOptions): PlayDetail | null 
   const result = db.select().from(resultsT).where(eq(resultsT.playId, id)).get();
   const pick = db.select().from(picksT).where(eq(picksT.playId, id)).get();
   const start = db.select({ t: gamesT.startTime }).from(gamesT).where(eq(gamesT.id, p.gameId)).get()?.t;
-  const base = summarize(p, prices, state, result, pick, o, start, streakPassFor(db, p, o));
+  const rating = p.kind === "prop" ? playRating(db, p) : null;
+  const base = summarize(
+    p,
+    prices,
+    state,
+    result,
+    pick,
+    o,
+    start,
+    streakPassFor(db, p, o),
+    rating?.overall ?? null,
+  );
   const rank = (b: string) =>
     b === MANUAL_BOOK ? -1 : o.bookOrder.indexOf(b) >= 0 ? o.bookOrder.indexOf(b) : 100;
   return {
     ...base,
     books: offersFor(p.line, prices, checksFor(db, [id])),
-    rating: p.kind === "prop" ? playRating(db, p) : null,
+    rating,
     read: p.read,
     counter: p.counter,
     availability: p.availability,

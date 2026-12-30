@@ -13,5 +13,6 @@ describe("filter count on the phone's Filters button", () => {
   it("counts prop type, position and side once each, however many are picked", () => {
     const f = { ...DEFAULT_FILTERS, props: ["NHL:points", "NHL:shots"], positions: ["NHL:D"] };
     expect(filterCount({ ...f, side: "Under" })).toBe(3);
+    expect(filterCount({ ...f, side: "Over", rating: { min: 85, max: 99, unrated: false } })).toBe(4);
   });
 });
