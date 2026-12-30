@@ -24,8 +24,11 @@ import { PhoneApp } from "./mobile/PhoneApp";
 import { usePhone } from "./mobile/usePhone";
 import {
   activeFilters,
+  changeFilters,
   DEFAULT_FILTERS,
   filterPlays,
+  NO_NARROWING,
+  pickOptions,
   pickGame,
   savedFiltersFor,
   filtersToSave,
@@ -56,7 +59,7 @@ function DesktopApp() {
   const [f, setF] = useState<FilterState>(() => savedFiltersFor(load("flow-filters", {}), localDay()));
   const setFilters = (p: Partial<FilterState>) =>
     setF((cur) => {
-      const next = { ...cur, ...p };
+      const next = changeFilters(cur, p);
       save("flow-filters", filtersToSave(next, localDay())); // shared by the desktop and the phone
       return next;
     });
@@ -162,6 +165,15 @@ function DesktopApp() {
     () => (board ? filterPlays(board, f, past, searching ? sr!.ids : undefined) : []),
     [board, f, past, searching, sr],
   );
+  const picks = useMemo(
+    () => (board ? pickOptions(board, f, past, searching ? sr!.ids : undefined) : undefined),
+    [board, f, past, searching, sr],
+  );
+  // what the search matched before any filter, so an empty list can say a filter is the reason
+  const matched = useMemo(
+    () => (board && sr?.active ? filterPlays(board, DEFAULT_FILTERS, past, sr.ids).length : 0),
+    [board, sr, past],
+  );
   const plays = useMemo(
     () => (searching && betTab !== "all" ? base.filter((p) => p.kind === betTab) : base),
     [base, searching, betTab],
@@ -204,28 +216,19 @@ function DesktopApp() {
   };
 
   const narrowing = activeFilters(f);
-  const resetNarrowing = () =>
-    setFilters({
-      market: DEFAULT_FILTERS.market,
-      lines: DEFAULT_FILTERS.lines,
-      minSig: DEFAULT_FILTERS.minSig,
-      watch: DEFAULT_FILTERS.watch,
-      savedOnly: DEFAULT_FILTERS.savedOnly,
-      goodPrice: DEFAULT_FILTERS.goodPrice,
-      onBook: DEFAULT_FILTERS.onBook,
-    });
+  const resetNarrowing = () => setFilters(NO_NARROWING);
 
   const err = metaErr ?? boardErr;
   const noScanYet = board && !board.scan && !board.plays.length && !past;
   const emptyHint =
-    searching && !found.length ? (
+    searching && !matched ? (
       <>
         <b>No plays for {searchWho} on this board.</b>Flow only lists players and teams in this day's games.
         Try a last name or a team, like Lakers.
       </>
     ) : searching ? (
       <>
-        <b>None of the {found.length} matches fit these filters.</b>
+        <b>None of the {matched} matches fit these filters.</b>
         {narrowing.length ? <>On now: {narrowing.join(", ")}. </> : null}
         <button
           type="button"
@@ -236,7 +239,7 @@ function DesktopApp() {
             setFilters({ game: "all" });
           }}
         >
-          Show all {found.length}
+          Show all {matched}
         </button>
       </>
     ) : noScanYet ? (
@@ -352,7 +355,7 @@ function DesktopApp() {
           )}
           <main className={`wrap main ${sel ? "open" : ""}`}>
             <section className="listcol" aria-label="Plays">
-              <Filters f={f} set={setFilters} searching={searching} />
+              <Filters f={f} set={setFilters} picks={picks} searching={searching} />
               {board && searching && sr && found.length > 0 && (
                 <SearchResults board={board} sr={sr} base={base} tab={betTab} tz={tz} onTab={setBetTab} />
               )}
@@ -374,6 +377,7 @@ function DesktopApp() {
                     )
                   }
                   head={!searching}
+                  onReset={narrowing.length ? resetNarrowing : undefined}
                   board={board}
                   plays={plays}
                   f={f}

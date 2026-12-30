@@ -27,7 +27,7 @@ export default async function days({ page, step, shot, api, url }) {
       !(await cal.getByRole("button", { name: label(iso) }).count())
     )
       await cal.getByRole("button", { name: "Next month" }).click();
-    await cal.getByRole("button", { name: new RegExp(`^${label(iso)}`) }).click();
+    await cal.getByRole("button", { name: new RegExp(`^${label(iso)}(?!\\d)`) }).click();
   };
 
   await step("the quick buttons fit their words, at full and narrow width", async () => {

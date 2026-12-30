@@ -1,0 +1,255 @@
+/* Board filters: what you're looking for on the first row, how good it has to be on the second */
+.filters {
+  container-type: inline-size;
+  position: relative;
+  z-index: 3; /* the menus open over the list below */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.frow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  min-height: 33px;
+}
+.fsort {
+  margin-left: auto;
+}
+/* the same chevron as the menus beside them */
+.filters .sel select {
+  padding-right: 19px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237f8892' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    right 1px center / 13px 13px no-repeat;
+}
+.sel.on select {
+  color: var(--accent);
+}
+.fmenu {
+  position: relative;
+}
+.fbtn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.fbtn::before {
+  content: "";
+  position: absolute;
+  inset: -4px -8px;
+}
+.fbtn b {
+  font-weight: 500;
+  color: var(--fg);
+}
+.fbtn.on b {
+  color: var(--accent);
+}
+.fbtn .ico {
+  width: 13px;
+  height: 13px;
+  margin-left: -2px;
+  transition: transform 150ms var(--ease);
+}
+.fbtn:hover .ico {
+  color: var(--fg);
+}
+.fbtn[aria-expanded="true"] .ico {
+  transform: rotate(180deg);
+}
+/* beside an open play the list is half as wide: keep the first row on one line */
+@container (min-width: 600px) and (max-width: 860px) {
+  .frow {
+    column-gap: 14px;
+  }
+  .frow:first-child {
+    flex-wrap: nowrap;
+  }
+  .frow:first-child .tabs {
+    flex: none;
+  }
+  .frow:first-child .tabs button {
+    padding-inline: 9px;
+  }
+  .frow:first-child .sel {
+    flex: none;
+  }
+  .fmenu,
+  .fbtn b {
+    min-width: 0;
+  }
+  .fbtn {
+    max-width: 100%;
+  }
+  .fbtn b {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fbtn .ico {
+    flex: none;
+  }
+}
+.fclear {
+  margin-left: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  color: var(--fg-2);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 4px;
+}
+.fclear:first-child {
+  margin-left: 0;
+}
+.fclear:hover {
+  color: var(--fg);
+  text-decoration-color: currentColor;
+}
+.fpop {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 8px);
+  left: -14px;
+  width: 248px;
+  max-height: min(560px, 70vh);
+  padding-bottom: 6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+  background: var(--bg);
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.4);
+  animation: bk-in 160ms var(--ease);
+}
+.fpop-h {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 38px;
+  padding: 0 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.fpop-h button {
+  margin-right: -6px;
+  padding: 4px 6px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+}
+.fpop p {
+  margin: 0;
+  padding: 10px 14px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-2);
+}
+.fpop [role="group"] + [role="group"] {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.fopt {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 13.5px;
+  color: var(--fg);
+}
+.fopt:hover {
+  background: var(--hover);
+}
+.fopt:focus-visible {
+  outline-offset: -2px;
+}
+.fopt .box {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+}
+.fopt:hover .box {
+  border-color: var(--muted);
+}
+.fopt[aria-checked="true"] .box {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.fopt .box .ico {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+.fopt .n {
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.fopt.none {
+  color: var(--muted);
+}
+
+/* phone: tap as many as you like */
+.m-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+[role="group"] > .m-group-label:first-child {
+  margin-top: 24px;
+}
+.m-picks button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--m-fill);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--fg);
+}
+.m-picks span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.m-picks .none {
+  color: var(--muted);
+}
+.m-picks .on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.m-picks .on span {
+  color: inherit;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fpop {
+    animation: none;
+  }
+}

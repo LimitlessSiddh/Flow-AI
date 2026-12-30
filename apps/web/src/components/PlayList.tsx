@@ -183,6 +183,7 @@ export function PlayList({
   picker,
   groups,
   head = true,
+  onReset,
 }: {
   board: Board;
   plays: PlaySummary[];
@@ -194,6 +195,8 @@ export function PlayList({
   groups?: { label: string; plays: PlaySummary[] }[];
   /** the count line above the columns; a search shows its own */
   head?: boolean;
+  /** turns every narrowing filter off; undefined when none is on */
+  onReset?: () => void;
   f: FilterState;
   sel: string | null;
   past: boolean;
@@ -211,10 +214,15 @@ export function PlayList({
       <div className="listhead">
         <h2>
           {head && (
-            <>
+            <span>
               {plays.length} {plays.length === 1 ? "play" : "plays"}
               {g ? ` · ${g.away.code} @ ${g.home.code}` : ""}
-            </>
+            </span>
+          )}
+          {onReset && (
+            <button type="button" className="fclear" onClick={onReset}>
+              Clear filters
+            </button>
           )}
         </h2>
         <span className="lh-x">Pick</span>
