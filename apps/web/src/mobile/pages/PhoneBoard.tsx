@@ -7,8 +7,11 @@ import { SearchBar } from "../../components/SearchBar";
 import { SearchResults, type BetTab } from "../../components/SearchResults";
 import {
   activeFilters,
+  changeFilters,
   DEFAULT_FILTERS,
   filterPlays,
+  NO_NARROWING,
+  pickOptions,
   pickGame,
   savedFiltersFor,
   filtersToSave,
@@ -35,7 +38,7 @@ export function PhoneBoard(p: PageProps) {
   const [f, setF] = useState<FilterState>(() => savedFiltersFor(load("flow-filters", {}), localDay()));
   const setFilters = (x: Partial<FilterState>) =>
     setF((cur) => {
-      const next = { ...cur, ...x };
+      const next = changeFilters(cur, x);
       save("flow-filters", filtersToSave(next, localDay())); // shared by the desktop and the phone
       return next;
     });
@@ -63,6 +66,15 @@ export function PhoneBoard(p: PageProps) {
     () => (board ? filterPlays(board, f, past, searching ? sr!.ids : undefined) : []),
     [board, f, past, searching, sr],
   );
+  const picks = useMemo(
+    () => (board ? pickOptions(board, f, past, searching ? sr!.ids : undefined) : undefined),
+    [board, f, past, searching, sr],
+  );
+  // what the search matched before any filter, so an empty list can say a filter is the reason
+  const matched = useMemo(
+    () => (board && sr?.active ? filterPlays(board, DEFAULT_FILTERS, past, sr.ids).length : 0),
+    [board, sr, past],
+  );
   const plays = useMemo(
     () => (searching && betTab !== "all" ? base.filter((x) => x.kind === betTab) : base),
     [base, searching, betTab],
@@ -80,16 +92,7 @@ export function PhoneBoard(p: PageProps) {
     : null;
   const nFilters = filterCount(f);
   const narrowing = activeFilters(f);
-  const resetNarrowing = () =>
-    setFilters({
-      market: DEFAULT_FILTERS.market,
-      lines: DEFAULT_FILTERS.lines,
-      minSig: DEFAULT_FILTERS.minSig,
-      watch: DEFAULT_FILTERS.watch,
-      savedOnly: DEFAULT_FILTERS.savedOnly,
-      goodPrice: DEFAULT_FILTERS.goodPrice,
-      onBook: DEFAULT_FILTERS.onBook,
-    });
+  const resetNarrowing = () => setFilters(NO_NARROWING);
   const lastStep = p.scan?.steps.at(-1)?.text ?? "Starting scan";
 
   return (
@@ -249,7 +252,7 @@ export function PhoneBoard(p: PageProps) {
             </div>
           ) : (
             <div className="m-empty">
-              {searching && !found.length ? (
+              {searching && !matched ? (
                 <>
                   <b>No plays for that search.</b>Flow only lists players and teams in this day's games.
                 </>
@@ -315,6 +318,7 @@ export function PhoneBoard(p: PageProps) {
           setFilters(x);
         }}
         shown={plays.length}
+        picks={picks}
         books={books}
         book={book}
         onBook={setBook}

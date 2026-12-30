@@ -1,5 +1,5 @@
 import type { BoardBook } from "@flow/core";
-import { DEFAULT_FILTERS, type FilterState } from "../../../lib/filters";
+import { DEFAULT_FILTERS, NO_NARROWING, type FilterState, type PickGroup } from "../../../lib/filters";
 import { BigButton, Cell, Segmented, Sheet, Switch } from "../../phone-ui";
 
 const MARKETS: { id: string; name: string }[] = [
@@ -8,6 +8,11 @@ const MARKETS: { id: string; name: string }[] = [
   { id: "moneyline", name: "Money" },
   { id: "spread", name: "Spread" },
   { id: "total", name: "Total" },
+];
+const SIDES: { id: FilterState["side"]; name: string }[] = [
+  { id: "all", name: "Both" },
+  { id: "Over", name: "Over" },
+  { id: "Under", name: "Under" },
 ];
 const SORTS: { id: FilterState["sort"]; name: string }[] = [
   { id: "rank", name: "Best" },
@@ -18,9 +23,52 @@ const SORTS: { id: FilterState["sort"]; name: string }[] = [
 
 /** How many choices differ from a fresh board (sport and game live on the page, not here). */
 export function filterCount(f: FilterState): number {
-  return (["market", "lines", "minSig", "watch", "savedOnly", "goodPrice", "onBook", "sort"] as const).filter(
-    (k) => f[k] !== DEFAULT_FILTERS[k],
-  ).length;
+  const picked = Number(f.props.length > 0) + Number(f.positions.length > 0);
+  return (
+    picked +
+    (
+      ["market", "side", "lines", "minSig", "watch", "savedOnly", "goodPrice", "onBook", "sort"] as const
+    ).filter((k) => f[k] !== DEFAULT_FILTERS[k]).length
+  );
+}
+
+/** Prop types or positions as buttons you can tap more than one of, under their sport when all are showing. */
+function Picks({
+  title,
+  groups,
+  value,
+  onChange,
+}: {
+  title: string;
+  groups: PickGroup[];
+  value: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  return groups.map((g) => {
+    const name = groups.length > 1 ? `${g.league} ${title.toLowerCase()}` : title;
+    return (
+      <div key={g.league} role="group" aria-label={name}>
+        <p className="m-group-label">{name}</p>
+        <div className="m-picks">
+          {g.options.map((o) => {
+            const on = value.includes(o.id);
+            return (
+              <button
+                key={o.id}
+                type="button"
+                aria-pressed={on}
+                className={on ? "on" : o.n ? "" : "none"}
+                onClick={() => onChange(on ? value.filter((id) => id !== o.id) : [...value, o.id])}
+              >
+                {o.label}
+                <span>{o.n}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  });
 }
 
 /** The desktop's filter row as one sheet: segmented choices on top, switches below, a live count on the button. */
@@ -30,6 +78,7 @@ export function FilterSheet({
   f,
   set,
   shown,
+  picks,
   books,
   book,
   onBook,
@@ -40,21 +89,13 @@ export function FilterSheet({
   set: (p: Partial<FilterState>) => void;
   /** plays the list shows with these filters */
   shown: number;
+  /** prop types and positions to offer; undefined while the board loads */
+  picks?: { props: PickGroup[]; positions: PickGroup[] };
   books: BoardBook[];
   book?: BoardBook;
   onBook: (key: string) => void;
 }) {
-  const reset = () =>
-    set({
-      market: DEFAULT_FILTERS.market,
-      lines: DEFAULT_FILTERS.lines,
-      minSig: DEFAULT_FILTERS.minSig,
-      watch: DEFAULT_FILTERS.watch,
-      savedOnly: DEFAULT_FILTERS.savedOnly,
-      goodPrice: DEFAULT_FILTERS.goodPrice,
-      onBook: DEFAULT_FILTERS.onBook,
-      sort: DEFAULT_FILTERS.sort,
-    });
+  const reset = () => set({ ...NO_NARROWING, sort: DEFAULT_FILTERS.sort });
   return (
     <Sheet
       open={open}
@@ -104,6 +145,24 @@ export function FilterSheet({
       <Segmented label="Sort" options={SORTS} value={f.sort} onChange={(sort) => set({ sort })} />
       <p className="m-group-label">Bet type</p>
       <Segmented label="Bet type" options={MARKETS} value={f.market} onChange={(market) => set({ market })} />
+      {picks && (
+        <>
+          <Picks
+            title="Prop type"
+            groups={picks.props}
+            value={f.props}
+            onChange={(props) => set({ props })}
+          />
+          <Picks
+            title="Position"
+            groups={picks.positions}
+            value={f.positions}
+            onChange={(positions) => set({ positions })}
+          />
+        </>
+      )}
+      <p className="m-group-label">Side</p>
+      <Segmented label="Side" options={SIDES} value={f.side} onChange={(side) => set({ side })} />
       <p className="m-group-label">Flow Signal</p>
       <Segmented
         label="Flow Signal"

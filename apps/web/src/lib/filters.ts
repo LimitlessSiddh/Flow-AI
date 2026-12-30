@@ -1,9 +1,27 @@
-import type { Board, BoardGame, PlaySummary } from "@flow/core";
+import type { Board, BoardGame, League, PlaySummary } from "@flow/core";
+import {
+  fitsPicks,
+  LEAGUES,
+  pickId,
+  pickLeague,
+  positionIdOf,
+  positionLabel,
+  positionsIn,
+  PROP_TYPES,
+  propIdOf,
+  propLabel,
+} from "./playPicks";
 
 export interface FilterState {
   league: string;
   game: string;
   market: string;
+  /** prop types picked, each with its sport ("NHL:points"); empty = any */
+  props: string[];
+  /** positions picked, each with its sport ("NHL:D"); empty = any */
+  positions: string[];
+  /** Over or Under plays only */
+  side: "all" | "Over" | "Under";
   lines: "all" | "book" | "estimated";
   minSig: number;
   watch: boolean;
@@ -19,6 +37,9 @@ export const DEFAULT_FILTERS: FilterState = {
   league: "All",
   game: "all",
   market: "all",
+  props: [],
+  positions: [],
+  side: "all",
   lines: "all",
   minSig: 0,
   watch: true,
@@ -27,6 +48,46 @@ export const DEFAULT_FILTERS: FilterState = {
   onBook: false,
   sort: "rank",
 };
+
+/** Every filter that narrows the list, switched off. Sport, game and sort stay as they are. */
+export const NO_NARROWING: Partial<FilterState> = {
+  market: DEFAULT_FILTERS.market,
+  props: DEFAULT_FILTERS.props,
+  positions: DEFAULT_FILTERS.positions,
+  side: DEFAULT_FILTERS.side,
+  lines: DEFAULT_FILTERS.lines,
+  minSig: DEFAULT_FILTERS.minSig,
+  watch: DEFAULT_FILTERS.watch,
+  savedOnly: DEFAULT_FILTERS.savedOnly,
+  goodPrice: DEFAULT_FILTERS.goodPrice,
+  onBook: DEFAULT_FILTERS.onBook,
+};
+
+/**
+ * One change to the filters, with the rules that keep them from fighting each other:
+ *  - Another sport has other props and positions, so switching drops the picks that don't belong to it.
+ *    Going back to All shows everything again.
+ *  - Prop type and position are about player props, and Over/Under isn't a thing for a moneyline or spread.
+ *    The newest choice wins, so no two choices can empty the list by themselves.
+ */
+export function changeFilters(cur: FilterState, patch: Partial<FilterState>): FilterState {
+  const next = { ...cur, ...patch };
+  if (next.league !== cur.league) {
+    const keep = (id: string) => pickLeague(id) === next.league;
+    next.props = next.props.filter(keep);
+    next.positions = next.positions.filter(keep);
+  }
+  const teamBet = (m: string) => m === "moneyline" || m === "spread";
+  if (patch.props?.length || patch.positions?.length) {
+    if (next.market !== "prop") next.market = "all";
+  } else if (patch.market && patch.market !== "all" && patch.market !== "prop") {
+    next.props = [];
+    next.positions = [];
+  }
+  if (patch.side && patch.side !== "all" && teamBet(next.market)) next.market = "all";
+  else if (patch.market && teamBet(patch.market)) next.side = "all";
+  return next;
+}
 
 type SavedFilters = Partial<FilterState> & { sortV?: number; day?: string };
 
@@ -50,7 +111,14 @@ export function upgradeSavedFilters(saved: SavedFilters, today: string): Partial
 
 /** Saved filters, shared by the desktop board and the phone. */
 export function savedFiltersFor(saved: SavedFilters, today: string): FilterState {
-  return { ...DEFAULT_FILTERS, ...upgradeSavedFilters(saved, today), game: "all" };
+  const f = { ...DEFAULT_FILTERS, ...upgradeSavedFilters(saved, today), game: "all" };
+  // picks Flow no longer knows, or from another sport, would hide plays with nothing on screen to say why
+  const known = (ids: unknown, label: (id: string) => string | undefined) =>
+    (Array.isArray(ids) ? ids : []).filter(
+      (id): id is string =>
+        typeof id === "string" && !!label(id) && (f.league === "All" || pickLeague(id) === f.league),
+    );
+  return { ...f, props: known(f.props, propLabel), positions: known(f.positions, positionLabel) };
 }
 
 /** What to save: everything but the picked game, stamped with the day it was set. */
@@ -96,7 +164,7 @@ export const pickGame = (id: string): Partial<FilterState> => ({ game: id });
 
 /**
  * `only`: the ids a search matched. A search looks across every sport and has its own bet-type tabs, so the
- * sport tab and Market are skipped while it's on.
+ * sport tab and Market are skipped while it's on. Prop type and position still narrow their own sport.
  */
 export function filterPlays(board: Board, f: FilterState, past: boolean, only?: Set<string>): PlaySummary[] {
   const start = new Map(board.games.map((g) => [g.id, g.startTime]));
@@ -106,6 +174,9 @@ export function filterPlays(board: Board, f: FilterState, past: boolean, only?: 
   else if (f.league !== "All") r = r.filter((p) => (league.get(p.gameId) ?? p.league) === f.league);
   if (f.game !== "all") r = r.filter((p) => p.gameId === f.game);
   if (!only && f.market !== "all") r = r.filter((p) => p.kind === f.market);
+  if (f.props.length || f.positions.length)
+    r = r.filter((p) => fitsPicks(p, league.get(p.gameId) ?? p.league, f.props, f.positions, !!only));
+  if (f.side !== "all") r = r.filter((p) => p.side === f.side);
   if (f.lines !== "all") r = r.filter((p) => p.lineSource === f.lines);
   r = r.filter((p) => (p.signal ?? 0) >= f.minSig);
   if (!f.watch) r = r.filter((p) => !p.watch.length);
@@ -134,6 +205,77 @@ export function playOrder(sort: FilterState["sort"], start: Map<string, string>)
     by[sort](a, b) || b.rank - a.rank || time(a).localeCompare(time(b)) || a.id.localeCompare(b.id);
 }
 
+export interface PickOption {
+  id: string;
+  label: string;
+  /** plays you'd see with this picked, given every other filter that's on */
+  n: number;
+}
+export interface PickGroup {
+  league: League;
+  options: PickOption[];
+}
+
+/** The prop types and positions to offer: the chosen sport's, or every sport with games that day. */
+export function pickOptions(
+  board: Board,
+  f: FilterState,
+  past: boolean,
+  only?: Set<string>,
+): { props: PickGroup[]; positions: PickGroup[] } {
+  const playing = new Set(board.games.map((g) => g.league));
+  const mine = (ids: string[], lg: string) => ids.filter((id) => pickLeague(id) === lg);
+  const shown = LEAGUES.filter((lg) =>
+    f.league === "All"
+      ? playing.has(lg) || mine([...f.props, ...f.positions], lg).length > 0
+      : f.league === lg,
+  );
+  // picking one of these takes a moneyline, spread or total choice off, so count without it
+  const open = { ...f, market: f.market === "prop" ? "prop" : "all" };
+  const count = (lg: League, patch: Partial<FilterState>, idOf: typeof propIdOf) => {
+    const n = new Map<string, number>();
+    const leagueOf = new Map(board.games.map((g) => [g.id, g.league]));
+    for (const p of filterPlays(board, { ...open, league: lg, ...patch }, past, only)) {
+      if (p.kind !== "prop" || (leagueOf.get(p.gameId) ?? p.league) !== lg) continue;
+      const id = idOf(p, lg);
+      n.set(id, (n.get(id) ?? 0) + 1);
+    }
+    return n;
+  };
+  const props = shown.map((lg) => {
+    const n = count(lg, { props: [], positions: mine(f.positions, lg) }, propIdOf);
+    return {
+      league: lg,
+      options: PROP_TYPES[lg].map((o) => {
+        const id = pickId(lg, o.key);
+        return { id, label: o.label, n: n.get(id) ?? 0 };
+      }),
+    };
+  });
+  const positions = shown.map((lg) => {
+    const n = count(lg, { props: mine(f.props, lg), positions: [] }, positionIdOf);
+    return {
+      league: lg,
+      options: positionsIn(lg)
+        .map((o) => {
+          const id = pickId(lg, o.key);
+          return { id, label: o.label, n: n.get(id) ?? 0 };
+        })
+        // "Position unknown" only shows up when a play really has none
+        .filter((o) => !o.id.endsWith(":unknown") || o.n > 0 || f.positions.includes(o.id)),
+    };
+  });
+  return { props, positions };
+}
+
+/** Picks as words: "Points", "Points or Shots on goal", "3 prop types". The sport is named when all are showing. */
+export function pickWords(f: FilterState, dim: "props" | "positions"): string {
+  const ids = f[dim];
+  if (ids.length > 2) return `${ids.length} ${dim === "props" ? "prop types" : "positions"}`;
+  const label = dim === "props" ? propLabel : positionLabel;
+  return ids.map((id) => `${f.league === "All" ? `${pickLeague(id)} ` : ""}${label(id) ?? id}`).join(" or ");
+}
+
 /** Plays per game after the narrowing filters, for the game cards. Undefined when no filter narrows the list. */
 export function shownByGame(board: Board, f: FilterState, past: boolean): Map<string, number> | undefined {
   if (!activeFilters(f).length) return undefined;
@@ -147,6 +289,9 @@ export function shownByGame(board: Board, f: FilterState, past: boolean): Map<st
 export function activeFilters(f: FilterState): string[] {
   const on: string[] = [];
   if (f.market !== "all") on.push(MARKET_LABEL[f.market] ?? f.market);
+  if (f.props.length) on.push(pickWords(f, "props"));
+  if (f.positions.length) on.push(pickWords(f, "positions"));
+  if (f.side !== "all") on.push(`${f.side}s only`);
   if (f.lines !== "all") on.push(f.lines === "book" ? "Real prices" : "Estimated lines");
   if (f.minSig >= 80) on.push("Hot only");
   else if (f.minSig > 0) on.push("Warm and Hot");

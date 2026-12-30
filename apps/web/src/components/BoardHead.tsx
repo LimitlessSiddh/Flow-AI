@@ -1,5 +1,5 @@
 import { boardCounts, HOT_SIGNAL, type Board, type BoardBook, type PlaySummary } from "@flow/core";
-import { activeFilters, DEFAULT_FILTERS, visiblePlays, type FilterState } from "../lib/filters";
+import { activeFilters, NO_NARROWING, visiblePlays, type FilterState } from "../lib/filters";
 import { fmtDay, fmtTime, pct0 } from "../lib/format";
 import { PageHead, type HeadTile } from "./PageHead";
 
@@ -98,16 +98,7 @@ export function boardHead({ board, f, past, tz, scanning, onFilters, search, boo
           label: "Plays",
           value: c.plays,
           hint: narrowing ? "Clear the filters and show every play" : "Showing every play",
-          onClick: () =>
-            onFilters({
-              market: DEFAULT_FILTERS.market,
-              lines: DEFAULT_FILTERS.lines,
-              minSig: DEFAULT_FILTERS.minSig,
-              watch: DEFAULT_FILTERS.watch,
-              savedOnly: DEFAULT_FILTERS.savedOnly,
-              goodPrice: DEFAULT_FILTERS.goodPrice,
-              onBook: DEFAULT_FILTERS.onBook,
-            }),
+          onClick: () => onFilters(NO_NARROWING),
         },
         ...(book
           ? [

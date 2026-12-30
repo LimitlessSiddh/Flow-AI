@@ -17,3 +17,4 @@ export * from "./compare.js";
 export * from "./books.js";
 export * from "./research.js";
 export * from "./climb.js";
+export * from "./positions.js";
