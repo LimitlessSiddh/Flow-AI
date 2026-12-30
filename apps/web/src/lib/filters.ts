@@ -11,6 +11,16 @@ import {
   propIdOf,
   propLabel,
 } from "./playPicks";
+import {
+  ANY_RATING,
+  countRatings,
+  fitsRating,
+  ratingOn,
+  ratingSentence,
+  savedRating,
+  type RatingCounts,
+  type RatingRange,
+} from "./ratingRange";
 
 export interface FilterState {
   league: string;
@@ -22,6 +32,8 @@ export interface FilterState {
   positions: string[];
   /** Over or Under plays only */
   side: "all" | "Over" | "Under";
+  /** video game overalls to show */
+  rating: RatingRange;
   lines: "all" | "book" | "estimated";
   minSig: number;
   watch: boolean;
@@ -40,6 +52,7 @@ export const DEFAULT_FILTERS: FilterState = {
   props: [],
   positions: [],
   side: "all",
+  rating: ANY_RATING,
   lines: "all",
   minSig: 0,
   watch: true,
@@ -55,6 +68,7 @@ export const NO_NARROWING: Partial<FilterState> = {
   props: DEFAULT_FILTERS.props,
   positions: DEFAULT_FILTERS.positions,
   side: DEFAULT_FILTERS.side,
+  rating: DEFAULT_FILTERS.rating,
   lines: DEFAULT_FILTERS.lines,
   minSig: DEFAULT_FILTERS.minSig,
   watch: DEFAULT_FILTERS.watch,
@@ -67,7 +81,7 @@ export const NO_NARROWING: Partial<FilterState> = {
  * One change to the filters, with the rules that keep them from fighting each other:
  *  - Another sport has other props and positions, so switching drops the picks that don't belong to it.
  *    Going back to All shows everything again.
- *  - Prop type and position are about player props, and Over/Under isn't a thing for a moneyline or spread.
+ *  - Prop type, position and rating are about player props, and Over/Under isn't a thing for a moneyline or spread.
  *    The newest choice wins, so no two choices can empty the list by themselves.
  */
 export function changeFilters(cur: FilterState, patch: Partial<FilterState>): FilterState {
@@ -78,11 +92,12 @@ export function changeFilters(cur: FilterState, patch: Partial<FilterState>): Fi
     next.positions = next.positions.filter(keep);
   }
   const teamBet = (m: string) => m === "moneyline" || m === "spread";
-  if (patch.props?.length || patch.positions?.length) {
+  if (patch.props?.length || patch.positions?.length || (patch.rating && ratingOn(patch.rating))) {
     if (next.market !== "prop") next.market = "all";
   } else if (patch.market && patch.market !== "all" && patch.market !== "prop") {
     next.props = [];
     next.positions = [];
+    next.rating = ANY_RATING;
   }
   if (patch.side && patch.side !== "all" && teamBet(next.market)) next.market = "all";
   else if (patch.market && teamBet(patch.market)) next.side = "all";
@@ -118,7 +133,8 @@ export function savedFiltersFor(saved: SavedFilters, today: string): FilterState
       (id): id is string =>
         typeof id === "string" && !!label(id) && (f.league === "All" || pickLeague(id) === f.league),
     );
-  return { ...f, props: known(f.props, propLabel), positions: known(f.positions, positionLabel) };
+  const rating = savedRating(f.rating);
+  return { ...f, rating, props: known(f.props, propLabel), positions: known(f.positions, positionLabel) };
 }
 
 /** What to save: everything but the picked game, stamped with the day it was set. */
@@ -177,6 +193,7 @@ export function filterPlays(board: Board, f: FilterState, past: boolean, only?: 
   if (f.props.length || f.positions.length)
     r = r.filter((p) => fitsPicks(p, league.get(p.gameId) ?? p.league, f.props, f.positions, !!only));
   if (f.side !== "all") r = r.filter((p) => p.side === f.side);
+  if (ratingOn(f.rating)) r = r.filter((p) => fitsRating(p, f.rating));
   if (f.lines !== "all") r = r.filter((p) => p.lineSource === f.lines);
   r = r.filter((p) => (p.signal ?? 0) >= f.minSig);
   if (!f.watch) r = r.filter((p) => !p.watch.length);
@@ -216,13 +233,15 @@ export interface PickGroup {
   options: PickOption[];
 }
 
+export interface PickOptions {
+  props: PickGroup[];
+  positions: PickGroup[];
+  /** plays at each player overall, given every other filter that's on */
+  ratings: RatingCounts;
+}
+
 /** The prop types and positions to offer: the chosen sport's, or every sport with games that day. */
-export function pickOptions(
-  board: Board,
-  f: FilterState,
-  past: boolean,
-  only?: Set<string>,
-): { props: PickGroup[]; positions: PickGroup[] } {
+export function pickOptions(board: Board, f: FilterState, past: boolean, only?: Set<string>): PickOptions {
   const playing = new Set(board.games.map((g) => g.league));
   const mine = (ids: string[], lg: string) => ids.filter((id) => pickLeague(id) === lg);
   const shown = LEAGUES.filter((lg) =>
@@ -265,7 +284,8 @@ export function pickOptions(
         .filter((o) => !o.id.endsWith(":unknown") || o.n > 0 || f.positions.includes(o.id)),
     };
   });
-  return { props, positions };
+  const ratings = countRatings(filterPlays(board, { ...open, rating: ANY_RATING }, past, only));
+  return { props, positions, ratings };
 }
 
 /** Picks as words: "Points", "Points or Shots on goal", "3 prop types". The sport is named when all are showing. */
@@ -292,6 +312,7 @@ export function activeFilters(f: FilterState): string[] {
   if (f.props.length) on.push(pickWords(f, "props"));
   if (f.positions.length) on.push(pickWords(f, "positions"));
   if (f.side !== "all") on.push(`${f.side}s only`);
+  if (ratingOn(f.rating)) on.push(ratingSentence(f.rating));
   if (f.lines !== "all") on.push(f.lines === "book" ? "Real prices" : "Estimated lines");
   if (f.minSig >= 80) on.push("Hot only");
   else if (f.minSig > 0) on.push("Warm and Hot");

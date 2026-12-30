@@ -64,6 +64,8 @@ export interface PlaySummary {
   subject: string;
   team: string | null;
   position: string | null;
+  /** the player's video game overall (see PlayerRating); null when the game doesn't rate them, or for a team bet */
+  overall: number | null;
   headshot: string | null;
   stat: string | null;
   statLabel: string;

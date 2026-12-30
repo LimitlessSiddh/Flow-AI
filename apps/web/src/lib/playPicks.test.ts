@@ -13,6 +13,7 @@ import {
   type FilterState,
 } from "./filters";
 import { LEAGUES, PROP_TYPES } from "./playPicks";
+import { ANY_RATING, moveEnd, ratingWords } from "./ratingRange";
 
 const f = (p: Partial<FilterState> = {}): FilterState => ({ ...DEFAULT_FILTERS, ...p });
 const game = (id: string, league: string) =>
@@ -176,5 +177,85 @@ describe("saved picks", () => {
       positions: [],
       side: "all",
     });
+  });
+});
+
+describe("player rating", () => {
+  // the same prop on players at each of these overalls (null = not rated), in every sport
+  const rated = LEAGUES.flatMap((lg) =>
+    [55, 79, 80, 84, 85, null].map(
+      (overall) =>
+        ({
+          ...plays.find((p) => p.league === lg && p.kind === "prop")!,
+          id: `${lg}|${overall}`,
+          overall,
+        }) as PlaySummary,
+    ),
+  );
+  const teamBets = plays.filter((p) => p.kind !== "prop").map((p) => ({ ...p, overall: null }));
+  const day = { ...board, plays: [...rated, ...teamBets] } as Board;
+  const range = (min: number, max: number, unrated = false) => ({ min, max, unrated });
+  const shown = (x: Partial<FilterState>) =>
+    filterPlays(day, f(x), false)
+      .map((p) => p.id.split("|")[1])
+      .sort();
+
+  it("shows exactly the range, both ends included, in every sport", () => {
+    for (const league of LEAGUES) {
+      expect(shown({ league, rating: range(80, 84) })).toEqual(["80", "84"]);
+      expect(shown({ league, rating: range(84, 84) })).toEqual(["84"]);
+      expect(shown({ league, rating: range(85, 99) })).toEqual(["85"]);
+      expect(shown({ league, rating: range(60, 79) })).toEqual(["55", "79"]); // 60 includes anyone lower
+      expect(shown({ league, rating: range(60, 79, true) })).toEqual(["55", "79", "null"]);
+      expect(shown({ league, rating: range(60, 99) })).toEqual(["55", "79", "80", "84", "85"]);
+    }
+  });
+  it("counts the plays at each overall whatever range is on, given the other filters", () => {
+    const { ratings, props } = pickOptions(day, f({ league: "NHL", rating: range(80, 84) }), false);
+    expect(ratings.unrated).toBe(1);
+    expect([60, 79, 80, 84, 85].map((n) => ratings.at[n - 60])).toEqual([1, 1, 1, 1, 1]);
+    expect(ratings.at.reduce((a, b) => a + b, 0)).toBe(5);
+    expect(props[0]!.options.reduce((n, o) => n + o.n, 0)).toBe(2);
+  });
+  it("moves one end at a time, and the other gives way", () => {
+    expect(moveEnd(range(80, 84), "min", 90)).toEqual(range(90, 90));
+    expect(moveEnd(range(80, 84), "max", 75)).toEqual(range(75, 75));
+    expect(moveEnd(range(80, 84), "max", 120)).toEqual(range(80, 99));
+  });
+  it("leaves unrated players out once there's a lower limit, and brings them back without one", () => {
+    const up = moveEnd(ANY_RATING, "min", 80);
+    expect(up).toEqual(range(80, 99));
+    expect(moveEnd(up, "min", 60)).toEqual(ANY_RATING);
+    expect(moveEnd({ ...up, unrated: true }, "min", 82).unrated).toBe(true); // your own choice sticks
+  });
+  it("says the range in short and in full", () => {
+    expect(
+      [ANY_RATING, range(80, 99), range(60, 79, true), range(80, 84), range(87, 87)].map(ratingWords),
+    ).toEqual(["Any", "80+", "<80", "80–84", "87"]);
+    expect(activeFilters(f({ rating: range(80, 84) }))).toEqual(["Rated 80 to 84"]);
+    expect(activeFilters(f({ rating: range(60, 79, true) }))).toEqual(["Rated 79 or lower, or not rated"]);
+    expect(activeFilters(f())).toEqual([]);
+  });
+  it("stays on when the sport changes, and never fights Market", () => {
+    const rating = range(85, 99);
+    expect(changeFilters(f({ league: "NHL", rating }), { league: "NBA" }).rating).toEqual(rating);
+    expect(changeFilters(f({ market: "spread" }), { rating }).market).toBe("all");
+    expect(changeFilters(f({ rating }), { market: "total" }).rating).toEqual(ANY_RATING);
+    expect(changeFilters(f({ rating }), { market: "prop" }).rating).toEqual(rating);
+  });
+  it("keeps a saved range, drops a broken one, and clears with the rest", () => {
+    const back = (rating: unknown) => savedFiltersFor({ rating: rating as never }, "2026-12-30").rating;
+    expect(back(range(80, 84))).toEqual(range(80, 84));
+    for (const bad of [
+      undefined,
+      null,
+      "85",
+      {},
+      range(84, 80),
+      range(10, 80),
+      { min: "80", max: 84, unrated: true },
+    ])
+      expect(back(bad)).toEqual(ANY_RATING);
+    expect({ ...f({ rating: range(80, 84) }), ...NO_NARROWING }.rating).toEqual(ANY_RATING);
   });
 });

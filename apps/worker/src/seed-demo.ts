@@ -9,6 +9,8 @@ import {
   addClimbBet,
   getClimb,
   importBookCheck,
+  IMPORT_MIN_PLAYERS,
+  importRatings,
   importResearch,
   loadConfig,
   moveClimb,
@@ -316,6 +318,24 @@ for (let d = 1; d <= 14; d++) {
         .run();
   }
 }
+// Two rated players, and hockey players nobody rates, for the Rating filter. After the scans, so the plays stay put.
+importRatings(db, {
+  league: "NBA",
+  game: "NBA 2K27",
+  source: "2kratings.com",
+  readAt: `${date}T12:00:00Z`,
+  players: [
+    ["Jordan Hale", "Boston Celtics", "F", 88],
+    ["Cole Ridley", "Phoenix Suns", "G", 82],
+    // a shorter list is turned away as a bad read
+    ...Array.from({ length: IMPORT_MIN_PLAYERS }, (_, i): [string, string, null, number] => [
+      `Demo player ${i}`,
+      "Nowhere",
+      null,
+      70,
+    ]),
+  ],
+});
 // Betway this morning: one play at Flow's line, one at another line, the hockey play not listed.
 const look = { book: "betway", title: "Betway", date, checkedAt: `${date}T12:00:00Z` };
 importBookCheck(db, {

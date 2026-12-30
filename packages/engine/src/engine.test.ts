@@ -402,12 +402,14 @@ describe("video game ratings on the play detail", () => {
     // NFL and NHL came back empty: a warning, not a failed scan
     expect(board.scan?.status).toBe("done");
     const prop = board.plays.find((p) => p.kind === "prop" && p.subject === "Marcus Hale")!;
+    expect(prop.overall).toBe(87); // the board carries it too, for the Rating filter
     expect(getPlay(db, prop.id, o)!.rating).toMatchObject({
       game: "NBA 2K27",
       overall: 87,
       source: "NBA 2K",
     });
     const ml = board.plays.find((p) => p.kind === "moneyline")!;
+    expect(ml.overall).toBeNull();
     expect(getPlay(db, ml.id, o)!.rating).toBeNull();
   });
 });
