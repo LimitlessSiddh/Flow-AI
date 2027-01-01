@@ -1,11 +1,22 @@
+import { createPortal } from "react-dom";
+
 export interface ToastMsg {
   text: string;
   undo?: () => void;
 }
 
-export function Toast({ t, onDone }: { t: ToastMsg | null; onDone: () => void }) {
+/** `host` is an open modal dialog: the page behind it can't be clicked, so Undo has to live inside. */
+export function Toast({
+  t,
+  host,
+  onDone,
+}: {
+  t: ToastMsg | null;
+  host?: HTMLElement | null;
+  onDone: () => void;
+}) {
   if (!t) return null;
-  return (
+  const el = (
     <div className="toast" role="status">
       <span>{t.text}</span>
       {t.undo && (
@@ -20,4 +31,5 @@ export function Toast({ t, onDone }: { t: ToastMsg | null; onDone: () => void })
       )}
     </div>
   );
+  return host ? createPortal(el, host) : el;
 }

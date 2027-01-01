@@ -1,4 +1,11 @@
-import { CUT_REASONS, type Board, type BoardGame, type OddsFormat, type PlaySummary } from "@flow/core";
+import {
+  CUT_REASONS,
+  type Board,
+  type BoardBook,
+  type BoardGame,
+  type OddsFormat,
+  type PlaySummary,
+} from "@flow/core";
 import {
   ChevronDown,
   ChevronRight,
@@ -15,7 +22,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../api/client";
 import {
   useClearStarred,
@@ -29,6 +36,7 @@ import { load, save } from "../../lib/store";
 import { FormTape } from "../FormTape";
 import { TeamLogo, TeamPair } from "../TeamLogo";
 import { PageHead } from "../PageHead";
+import { PlayDialog } from "./PlayDialog";
 
 type Toast = (text: string, undo?: () => void) => void;
 type SortKey = "who" | "odds" | "chance" | "value" | "signal" | "tape";
@@ -64,6 +72,20 @@ export function gameLine(p: PlaySummary, g: BoardGame | undefined, tz: string) {
   const t = fmtTime(g.startTime, tz);
   if (!p.team) return t;
   return `${p.team === g.home.code ? `vs ${g.away.code}` : `at ${g.home.code}`} · ${t}`;
+}
+
+/** A click anywhere on a play opens its details, except on the controls inside it. */
+const opens = (open: () => void) => (e: React.MouseEvent) => {
+  if (!(e.target as HTMLElement).closest("button, input, .pick, .why, .chip.same")) open();
+};
+
+/** The play's name, as the button that opens its details (the whole row works too). */
+function NameButton({ name, onOpen }: { name: string; onOpen: () => void }) {
+  return (
+    <button className="n open" aria-haspopup="dialog" onClick={onOpen}>
+      {name}
+    </button>
+  );
 }
 
 export const who = (p: PlaySummary, g: BoardGame | undefined) =>
@@ -200,6 +222,9 @@ export function StarredPage({
   fmt,
   tz,
   goal: savedGoal,
+  preferredBook,
+  book,
+  onToastHost,
   toast,
   onBoard,
   onRecord,
@@ -210,11 +235,17 @@ export function StarredPage({
   fmt: OddsFormat;
   tz: string;
   goal: number;
+  preferredBook: string;
+  book?: BoardBook;
+  /** where toasts render while the details are open */
+  onToastHost: (el: HTMLElement | null) => void;
   toast: Toast;
   onBoard: () => void;
   onRecord: () => void;
 }) {
   const [picked, setPicked] = useState<string[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const closeDetails = useCallback(() => setOpenId(null), []);
   const [h2h, setH2h] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const st = useStarred({
@@ -267,12 +298,14 @@ export function StarredPage({
   };
   const keep = (p: PlaySummary) => move(p, "list", `${p.subject} is on your final list.`);
   const scratch = (p: PlaySummary) => move(p, "cut", `Scratched ${p.subject}.`);
+  const toReview = (p: PlaySummary) => move(p, "review", `${p.subject} is back in review.`);
 
   const rows = [...review].sort((a, b) => {
     if (sort.k === "who") return a.subject.localeCompare(b.subject) * sort.dir;
     const f = SORT[sort.k];
     return ((f(a) ?? -Infinity) - (f(b) ?? -Infinity)) * sort.dir || (b.signal ?? 0) - (a.signal ?? 0);
   });
+  const opened = onPage.find((p) => p.id === openId);
   const best: Partial<Record<keyof typeof SORT, number>> = {};
   if (review.length > 1)
     for (const k of BEST) {
@@ -466,7 +499,11 @@ export function StarredPage({
                     const on = picked.includes(p.id);
                     const mate = mateNo(p);
                     return (
-                      <tr key={p.id} className={on ? "picked" : undefined}>
+                      <tr
+                        key={p.id}
+                        className={on ? "picked" : undefined}
+                        onClick={opens(() => setOpenId(p.id))}
+                      >
                         <td
                           className="l pick"
                           // the whole cell ticks, not just the 15px box
@@ -485,7 +522,7 @@ export function StarredPage({
                             <PlayLogo p={p} game={g} size={32} />
                             <span className="wt">
                               <span className="nrow">
-                                <span className="n">{who(p, g)}</span>
+                                <NameButton name={who(p, g)} onOpen={() => setOpenId(p.id)} />
                                 {p.watch.length > 0 && <span className="chip watch">Watch</span>}
                                 {mate > 0 && (
                                   <span
@@ -595,12 +632,12 @@ export function StarredPage({
                 cut.map((p) => {
                   const g = games.get(p.gameId);
                   return (
-                    <div className="cutrow" key={p.id}>
+                    <div className="cutrow" key={p.id} onClick={opens(() => setOpenId(p.id))}>
                       <span className="who">
                         <PlayLogo p={p} game={g} size={32} />
                         <span className="wt">
                           <span className="nrow">
-                            <span className="n">{who(p, g)}</span>
+                            <NameButton name={who(p, g)} onOpen={() => setOpenId(p.id)} />
                             <Outcome p={p} />
                           </span>
                           <span className="m">
@@ -625,10 +662,7 @@ export function StarredPage({
                           </button>
                         ))}
                       </span>
-                      <button
-                        className="btn"
-                        onClick={() => move(p, "review", `${p.subject} is back in review.`)}
-                      >
+                      <button className="btn" onClick={() => toReview(p)}>
                         <RotateCcw className="ico" />
                         Restore
                       </button>
@@ -654,12 +688,30 @@ export function StarredPage({
           confirming={confirming}
           setConfirming={setConfirming}
           saving={logM.isPending}
+          onOpen={setOpenId}
           onUnkeep={(p) => move(p, "review", `${p.subject} moved back to review.`)}
           onSave={st.saveList}
           onRecord={onRecord}
           toast={toast}
         />
       </div>
+      {opened && (
+        <PlayDialog
+          play={opened}
+          ids={{ review: rows, list, cut }[opened.star!.stage].map((p) => p.id)}
+          game={games.get(opened.gameId)}
+          past={date < today}
+          fmt={fmt}
+          tz={tz}
+          preferredBook={preferredBook}
+          book={book}
+          onOpen={setOpenId}
+          onClose={closeDetails}
+          onMove={(p, stage) => ({ review: toReview, list: keep, cut: scratch })[stage](p)}
+          onToastHost={onToastHost}
+          toast={toast}
+        />
+      )}
     </div>
   );
 }
@@ -907,6 +959,7 @@ function FinalList({
   confirming,
   setConfirming,
   saving,
+  onOpen,
   onUnkeep,
   onSave,
   onRecord,
@@ -921,6 +974,7 @@ function FinalList({
   confirming: boolean;
   setConfirming: (b: boolean) => void;
   saving: boolean;
+  onOpen: (id: string) => void;
   onUnkeep: (p: PlaySummary) => void;
   onSave: () => void;
   onRecord: () => void;
@@ -967,11 +1021,11 @@ function FinalList({
           list.map((p) => {
             const g = games.get(p.gameId);
             return (
-              <li key={p.id}>
+              <li key={p.id} onClick={opens(() => onOpen(p.id))}>
                 <PlayLogo p={p} game={g} size={24} />
                 <span className="wt">
                   <span className="nrow">
-                    <span className="n">{who(p, g)}</span>
+                    <NameButton name={who(p, g)} onOpen={() => onOpen(p.id)} />
                     <Outcome p={p} />
                   </span>
                   <span className="m">{marketShort(p)}</span>

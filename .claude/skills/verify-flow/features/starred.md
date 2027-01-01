@@ -5,6 +5,7 @@ Where starred plays are compared and cut down to a final list for the day.
 ## Sub-features
 
 - `star` adds a play from the board.
+- `details` opens a play's evidence in the middle of the page, with arrows, Keep and Scratch.
 - `keep` moves it to the final list.
 - `unstar` takes it off the page.
 
@@ -17,8 +18,9 @@ Where starred plays are compared and cut down to a final list for the day.
 
 Preconditions: the baseline in [README.md](./README.md). Cole Ridley is not starred.
 
-- **All of it.** `node $V run starred`. Three `ok starred:` lines.
+- **All of it.** `node $V run starred`. Five `ok starred:` lines.
 - **Star.** `Star Cole Ridley` on the board, then open Starred. Its row is under `To review`.
+- **Details.** Click the row (not its box or buttons). X, Esc or a click outside closes it. Proof: `starred-details.png`.
 - **Keep.** Press `Keep` in that row and reload. It is still in `Final list` and the API says stage `list`. Proof: `starred-final-list.png`.
 - **Unstar.** `Unstar Cole Ridley` on the board. It leaves the final list.
 

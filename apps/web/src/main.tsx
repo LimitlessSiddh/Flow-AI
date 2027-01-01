@@ -7,6 +7,7 @@ import "./styles/app.css";
 import "./styles/page-head.css";
 import "./styles/search.css";
 import "./styles/starred.css";
+import "./styles/play-dialog.css";
 import "./styles/book.css";
 import "./styles/scorecard.css";
 import "./styles/research.css";

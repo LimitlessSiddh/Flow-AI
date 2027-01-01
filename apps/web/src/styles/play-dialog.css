@@ -1,0 +1,171 @@
+/* Play details over the Starred page: the Board's detail panel, centred. Spec: UI-STAR-003.
+   4 px grid. Width 600, 32 px clear of the window, 24 px gutter. Head and foot stay put, the evidence scrolls.
+   The height is fixed, so stepping between plays never moves the arrows or Keep and Scratch. */
+.pd {
+  width: min(600px, calc(100vw - 32px));
+  height: min(880px, calc(100dvh - 64px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--fg);
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+}
+.pd::backdrop {
+  background: rgba(0, 0, 0, 0.64);
+}
+.pd[open] {
+  animation: pd-in 200ms var(--ease);
+}
+.pd[open]::backdrop {
+  animation: pd-fade 200ms var(--ease);
+}
+@keyframes pd-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+@keyframes pd-fade {
+  from {
+    opacity: 0;
+  }
+}
+.pd-in {
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.pd-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 16px 24px;
+  border-bottom: 1px solid var(--line);
+}
+.pd-id {
+  flex: 1;
+  min-width: 0;
+}
+.pd-id h2 {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.015em;
+}
+.pd-name,
+.pd-id p {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pd .rtag {
+  flex: none;
+}
+.pd-id p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--muted);
+}
+.pd-nav {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+.pd-nav .tb:last-child {
+  margin-left: 8px;
+}
+.pd-count {
+  min-width: 52px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pd-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pd-body:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.pd .d-in {
+  padding: 20px 24px 32px;
+}
+.pd-lead {
+  display: grid;
+  gap: 8px;
+}
+.pd .fine {
+  margin: 0;
+}
+.pd-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--line);
+}
+.pd-foot .btn {
+  height: 40px;
+  padding: 0 16px;
+  font-size: 13.5px;
+}
+.pd-foot .btn[aria-pressed="true"] {
+  color: var(--accent);
+}
+.pd-foot .muted {
+  font-size: 13px;
+}
+/* toasts sit above the buttons, never on them */
+.pd .toast {
+  position: absolute;
+  bottom: 80px;
+  white-space: nowrap;
+}
+
+/* what opens it: the row, the final list and the scratched plays */
+.starred .cmp tbody tr:has(.open),
+.starred .cutrow,
+.starred .fl li:has(.open) {
+  cursor: pointer;
+}
+.starred .cmp .pick {
+  cursor: default;
+}
+.starred .open {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+}
+.starred .open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: 4px;
+}
+.starred .cutrow,
+.starred .fl li:has(.open) {
+  transition: background 150ms var(--ease);
+}
+.starred .cutrow:hover,
+.starred .fl li:has(.open):hover {
+  background: var(--hover);
+}
+@media (max-width: 560px) {
+  .pd-count {
+    display: none;
+  }
+}
