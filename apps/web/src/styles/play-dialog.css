@@ -1,6 +1,6 @@
-/* Play details over the Starred page: the Board's detail panel, centred. Spec: UI-STAR-003.
+/* Play details in the middle of the page, on the Board and on Starred. Spec: UI-STAR-003.
    4 px grid. Width 600, 32 px clear of the window, 24 px gutter. Head and foot stay put, the evidence scrolls.
-   The height is fixed, so stepping between plays never moves the arrows or Keep and Scratch. */
+   The height is fixed, so stepping between plays never moves the arrows or the buttons. */
 .pd {
   width: min(600px, calc(100vw - 32px));
   height: min(880px, calc(100dvh - 64px));

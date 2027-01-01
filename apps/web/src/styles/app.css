@@ -225,17 +225,6 @@
     display: none;
   }
 }
-.detail .d-in {
-  padding-right: 24px;
-}
-.detail .d-close {
-  right: 16px;
-}
-@media (max-width: 900px) {
-  .detail .d-in {
-    padding-right: max(20px, env(safe-area-inset-right, 0px));
-  }
-}
 .datebtn span {
   white-space: nowrap;
 }

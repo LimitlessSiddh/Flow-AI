@@ -36,7 +36,7 @@ import { load, save } from "../../lib/store";
 import { FormTape } from "../FormTape";
 import { TeamLogo, TeamPair } from "../TeamLogo";
 import { PageHead } from "../PageHead";
-import { PlayDialog } from "./PlayDialog";
+import { PlayDialog } from "../detail/PlayDialog";
 
 type Toast = (text: string, undo?: () => void) => void;
 type SortKey = "who" | "odds" | "chance" | "value" | "signal" | "tape";
@@ -707,7 +707,34 @@ export function StarredPage({
           book={book}
           onOpen={setOpenId}
           onClose={closeDetails}
-          onMove={(p, stage) => ({ review: toReview, list: keep, cut: scratch })[stage](p)}
+          actions={(moveOn) => {
+            const act = (fn: (p: PlaySummary) => void) => () => {
+              fn(opened);
+              moveOn();
+            };
+            const stage = opened.star!.stage;
+            return (
+              <>
+                {stage === "review" ? (
+                  <button className="btn keep" onClick={act(keep)}>
+                    <ListPlus className="ico" />
+                    Keep
+                  </button>
+                ) : (
+                  <button className="btn" onClick={act(toReview)}>
+                    <RotateCcw className="ico" />
+                    Back to review
+                  </button>
+                )}
+                {stage !== "cut" && (
+                  <button className="btn cut" onClick={act(scratch)}>
+                    <X className="ico" />
+                    Scratch
+                  </button>
+                )}
+              </>
+            );
+          }}
           onToastHost={onToastHost}
           toast={toast}
         />

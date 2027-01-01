@@ -1,6 +1,6 @@
 import { playAtBook, type BoardBook, type BoardGame, type OddsFormat, type PlayDetail } from "@flow/core";
 import { ChartLine, Check, Star, X } from "lucide-react";
-import { DetailBody, DetailNotes, playHead, usePlayActions } from "../../components/detail/PlayDetailPanel";
+import { DetailBody, DetailNotes, playHead, usePlayActions } from "../../components/detail/PlayDetail";
 import { RatingTag } from "../../components/detail/RatingTag";
 import { TeamLogo, TeamPair } from "../../components/TeamLogo";
 import { usePlay, usePlayState } from "../../hooks/queries";

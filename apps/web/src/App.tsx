@@ -1,9 +1,10 @@
 import type { PlaySummary } from "@flow/core";
+import { Star, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AddPlayDialog } from "./components/AddPlayDialog";
 import { HelpPanel, DayBar, ScanBar } from "./components/Bars";
 import { BoardHead } from "./components/BoardHead";
-import { PlayDetailPanel } from "./components/detail/PlayDetailPanel";
+import { PlayDialog } from "./components/detail/PlayDialog";
 import { BookPicker } from "./components/BookPicker";
 import { Filters } from "./components/Filters";
 import { GameRail } from "./components/GameRail";
@@ -18,7 +19,7 @@ import { SearchResults, type BetTab } from "./components/SearchResults";
 import { Toast, type ToastMsg } from "./components/Toast";
 import { useOddsFormat, useTheme } from "./hooks/prefs";
 import { useBook } from "./hooks/book";
-import { useBoard, useMeta, usePlayState } from "./hooks/queries";
+import { useBoard, useMeta, usePlay, usePlayState } from "./hooks/queries";
 import { useScan } from "./hooks/scan";
 import { PhoneApp } from "./mobile/PhoneApp";
 import { usePhone } from "./mobile/usePhone";
@@ -38,8 +39,6 @@ import {
 } from "./lib/filters";
 import { buildIndex, EMPTY_SEARCH, runSearch, type SearchQuery } from "./lib/search";
 import { load, save } from "./lib/store";
-
-const mobile = () => matchMedia("(max-width:900px)").matches;
 
 /** iPhones get the phone app; everything wider keeps the desktop board. */
 export function App() {
@@ -103,7 +102,6 @@ function DesktopApp() {
   const state = usePlayState();
   const dismiss = (id: string) => {
     state.mutate({ id, patch: { dismissed: true } });
-    select(null);
     showToast("Dismissed. It won't show on this board again.", () =>
       state.mutate({ id, patch: { dismissed: false } }),
     );
@@ -128,7 +126,19 @@ function DesktopApp() {
   );
   const starredCount = useMemo(() => board?.plays.filter((p) => p.saved).length ?? 0, [board]);
 
-  // S stars the play under the pointer, or the focused one
+  // the play in the pop-up; a link can name one that isn't on this day's board
+  const { data: linked } = usePlay(sel);
+  const opened = sel ? (board?.plays.find((p) => p.id === sel) ?? linked) : undefined;
+  const closeDetails = () => {
+    const id = sel;
+    select(null);
+    // after flipping through plays, land on the last one seen instead of the first one opened
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`[data-play="${CSS.escape(id ?? "")}"] .row`)?.focus(),
+    );
+  };
+
+  // S stars the open play, the one under the pointer, or the focused one
   const hover = useRef<string | null>(null);
   useEffect(() => {
     if (view !== "board") return;
@@ -136,16 +146,16 @@ function DesktopApp() {
       if (e.key.toLowerCase() !== "s" || e.metaKey || e.ctrlKey || e.altKey) return;
       const el = document.activeElement as HTMLElement | null;
       if (el && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;
-      if (document.querySelector("dialog[open]")) return;
+      if (!opened && document.querySelector("dialog[open]")) return;
       const id = (el?.closest("[data-play]") as HTMLElement | null)?.dataset.play ?? hover.current;
-      const p = id ? board?.plays.find((x) => x.id === id) : undefined;
+      const p = opened ?? (id ? board?.plays.find((x) => x.id === id) : undefined);
       if (!p) return;
       e.preventDefault();
       toggleStar(p);
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [view, board, toggleStar]);
+  }, [view, board, opened, toggleStar]);
 
   // search: the plays it matched, then the usual filters, then the bet-type tab
   const [sq, setSqState] = useState<SearchQuery>(EMPTY_SEARCH);
@@ -198,16 +208,15 @@ function DesktopApp() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || document.querySelector("dialog[open]")) return;
-      if (sel) select(null);
       // Esc anywhere on the Board ends a search (inside the box it clears step by step)
-      else if (searching && view === "board") {
+      if (searching && view === "board") {
         setSqState(EMPTY_SEARCH);
         setBetTab("all");
       }
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [sel, select, searching, view]);
+  }, [searching, view]);
 
   const changeDate = (d: string) => {
     setDate(d);
@@ -357,7 +366,7 @@ function DesktopApp() {
               shown={searching || !board ? undefined : shownByGame(board, f, past)}
             />
           )}
-          <main className={`wrap main ${sel ? "open" : ""}`}>
+          <main className="wrap main">
             <section className="listcol" aria-label="Plays">
               <Filters f={f} set={setFilters} picks={picks} searching={searching} />
               {board && searching && sr && found.length > 0 && (
@@ -389,7 +398,7 @@ function DesktopApp() {
                   past={past}
                   fmt={fmt}
                   tz={tz}
-                  onSelect={(id) => select(sel === id && !mobile() ? null : id)}
+                  onSelect={select}
                   onStar={toggleStar}
                   onHover={(id) => (hover.current = id)}
                   emptyHint={emptyHint}
@@ -398,19 +407,46 @@ function DesktopApp() {
                 !err && <div className="empty">Loading the board…</div>
               )}
             </section>
-            <PlayDetailPanel
-              id={sel}
-              game={(id) => games.get(id)}
+          </main>
+          {opened && meta && (
+            <PlayDialog
+              play={opened}
+              ids={(groups ? groups.flatMap((g) => g.plays) : plays).map((p) => p.id)}
+              game={games.get(opened.gameId)}
               past={past}
               fmt={fmt}
               tz={tz}
+              preferredBook={meta.preferredBook}
               book={book}
-              preferredBook={meta?.preferredBook ?? "Betway"}
-              onClose={() => select(null)}
-              onDismiss={dismiss}
+              onOpen={select}
+              onClose={closeDetails}
+              onToastHost={setToastHost}
               toast={showToast}
+              actions={(moveOn) => (
+                <>
+                  <button
+                    className="btn"
+                    aria-pressed={opened.saved}
+                    aria-keyshortcuts="S"
+                    onClick={() => toggleStar(opened)}
+                  >
+                    <Star className={`ico ${opened.saved ? "filled" : ""}`} />
+                    {opened.saved ? "Starred" : "Star"}
+                  </button>
+                  <button
+                    className="btn cut"
+                    onClick={() => {
+                      dismiss(opened.id);
+                      moveOn();
+                    }}
+                  >
+                    <X className="ico" />
+                    Dismiss
+                  </button>
+                </>
+              )}
             />
-          </main>
+          )}
         </>
       )}
       <footer className="wrap">

@@ -1,31 +1,10 @@
-import {
-  playAtBook,
-  type BoardBook,
-  type BoardGame,
-  type OddsFormat,
-  type PlayDetail,
-  type PlaySummary,
-} from "@flow/core";
-import {
-  ChartLine,
-  Check,
-  CheckCheck,
-  ChevronLeft,
-  CircleAlert,
-  CircleCheck,
-  Eye,
-  Flame,
-  Star,
-  TrendingDown,
-  X,
-} from "lucide-react";
-import { usePlay, usePlayState, useTogglePick } from "../../hooks/queries";
-import { ago, fmtDay, fmtNum, fmtOdds, fmtTime, marketShort, tzAbbr } from "../../lib/format";
+import type { BoardGame, OddsFormat, PlayDetail, PlaySummary } from "@flow/core";
+import { Check, CheckCheck, CircleAlert, CircleCheck, Eye, Flame, TrendingDown } from "lucide-react";
+import { usePlayState, useTogglePick } from "../../hooks/queries";
+import { ago, fmtDay, fmtNum, fmtOdds, fmtTime, tzAbbr } from "../../lib/format";
 import { resultText } from "../PlayList";
-import { TeamLogo, TeamPair } from "../TeamLogo";
 import { LastTenChart } from "./LastTenChart";
 import { PriceBox } from "./PriceBox";
-import { RatingTag } from "./RatingTag";
 import { RankNote } from "./RankNote";
 import { ScoreCard } from "./ScoreCard";
 
@@ -45,39 +24,6 @@ const POS: Record<string, string> = {
   R: "Right wing",
   D: "Defense",
 };
-
-export function PlayDetailPanel(props: {
-  id: string | null;
-  game: (id: string) => BoardGame | undefined;
-  past: boolean;
-  fmt: OddsFormat;
-  tz: string;
-  preferredBook: string;
-  book?: BoardBook;
-  onClose: () => void;
-  onDismiss: (id: string) => void;
-  toast: (msg: string) => void;
-}) {
-  const { data: p, isLoading, error } = usePlay(props.id);
-  return (
-    <aside className={`detail ${props.id ? "" : "closed"}`} aria-label="Play detail">
-      {!props.id ? null : isLoading ? (
-        <div className="d-in">
-          <div className="empty">Loading the evidence…</div>
-        </div>
-      ) : error || !p ? (
-        <div className="d-in">
-          <div className="empty">
-            <b>Couldn't load this play.</b>
-            {error?.message}
-          </div>
-        </div>
-      ) : (
-        <Detail {...props} p={playAtBook(p, props.book, props.game(p.gameId)?.startTime)} />
-      )}
-    </aside>
-  );
-}
 
 /** Why there is no price from your book, in plain words. */
 export function noBookPrice(p: PlayDetail, title: string, fmt: OddsFormat) {
@@ -110,7 +56,7 @@ export function playHead(p: PlaySummary, g: BoardGame | undefined, tz: string) {
   return { team, name, sub };
 }
 
-/** Star, "I bet this" and their confirmations, shared by the desktop panel and the phone screen. */
+/** Star, "I bet this" and their confirmations, shared by the desktop pop-up and the phone screen. */
 export function usePlayActions(p: PlaySummary, fmt: OddsFormat, toast: (msg: string) => void) {
   const st = usePlayState();
   const pickM = useTogglePick();
@@ -207,82 +153,6 @@ export function DetailNotes({
         </div>
       )}
     </>
-  );
-}
-
-function Detail({
-  p,
-  game,
-  past,
-  fmt,
-  tz,
-  preferredBook,
-  book,
-  onClose,
-  onDismiss,
-  toast,
-}: Parameters<typeof PlayDetailPanel>[0] & { p: PlayDetail }) {
-  const g = game(p.gameId);
-  const { team, name, sub } = playHead(p, g, tz);
-  const { toggleStar, logBet, logging } = usePlayActions(p, fmt, toast);
-
-  return (
-    <div className="d-in">
-      <div className="d-head">
-        <button className="tb d-back" onClick={onClose}>
-          <ChevronLeft className="ico" />
-          Board
-        </button>
-        <button className="tb icon d-close" aria-label="Close details" onClick={onClose}>
-          <X className="ico" />
-        </button>
-        <div className="d-id">
-          {team ? <TeamLogo team={team} size={52} /> : <TeamPair away={g?.away} home={g?.home} size={40} />}
-          <h2 className="d-name">
-            {name}
-            {p.kind === "prop" && <RatingTag rating={p.rating} league={p.league} />}
-            <small>{sub}</small>
-          </h2>
-        </div>
-        <div className="d-market">{marketShort(p)}</div>
-        <DetailNotes
-          p={p}
-          past={past}
-          fmt={fmt}
-          tz={tz}
-          preferredBook={preferredBook}
-          bookTitle={book?.title}
-        />
-      </div>
-
-      <DetailBody p={p} fmt={fmt} tz={tz} past={past} preferredBook={preferredBook} bookTitle={book?.title} />
-      <div className="actions">
-        <button className="tb" aria-pressed={p.saved} onClick={toggleStar}>
-          <Star className={`ico ${p.saved ? "filled" : ""}`} />
-          {p.saved ? "Starred" : "Star"}
-        </button>
-        {(!past || p.pick) && (
-          <button
-            className="tb"
-            aria-pressed={!!p.pick}
-            disabled={logging || !!p.pick?.outcome}
-            onClick={logBet}
-            title={p.pick?.outcome ? "Graded. Edit it in My Record." : undefined}
-          >
-            <ChartLine className="ico" />
-            {p.pick ? "In My Record" : "I bet this"}
-          </button>
-        )}
-        <button className="tb" onClick={() => onDismiss(p.id)}>
-          <X className="ico" />
-          Dismiss
-        </button>
-        <span className="fine">
-          Flow doesn't place bets. "I bet this" saves the play and your {book?.title ?? preferredBook} price
-          to My Record, so Flow can grade it.
-        </span>
-      </div>
-    </div>
   );
 }
 

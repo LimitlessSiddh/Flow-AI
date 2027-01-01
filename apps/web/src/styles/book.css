@@ -1,4 +1,4 @@
-/* Your sportsbook on the board: the book column, its heading (the picker) and the detail panel's line.
+/* Your sportsbook on the board: the book column, its heading (the picker) and the line in a play's details.
    Spec: drawing UI-BOOK-001. Column W1 88, sits between the form tape and Signal. Menu W2 272, rows H1 48.
    Colour roles as everywhere: the cyan check = you can bet it there. Another line, not listed and not checked stay neutral. */
 .bkc {

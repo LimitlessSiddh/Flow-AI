@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 export default async function book({ page, step, shot, api, url }) {
   const plays = page.getByRole("region", { name: "Plays" });
   const row = (name) => plays.getByRole("button", { name: new RegExp(`^${name}`) });
-  const detail = page.getByRole("complementary", { name: "Play detail" });
+  const detail = page.getByRole("dialog");
   const picker = page.getByRole("button", { name: /^Your sportsbook/ });
   const hale = async () => (await api("/api/board")).plays.find((p) => p.subject === "Jordan Hale");
 
@@ -29,6 +29,7 @@ export default async function book({ page, step, shot, api, url }) {
     await detail.getByText(/Betway has Over 20.5 at -145/).waitFor();
     assert.equal(await detail.getByRole("textbox", { name: "Betway line" }).inputValue(), "20.5");
     await shot("other-line");
+    await page.keyboard.press("Escape");
   });
   await step("logging a bet saves Betway's price", async () => {
     await row("Jordan Hale").click();
@@ -39,6 +40,7 @@ export default async function book({ page, step, shot, api, url }) {
     await detail.getByRole("button", { name: "In My Record" }).first().click();
     await page.getByText("Removed from My Record").waitFor();
     assert.equal((await hale()).pick, null);
+    await page.keyboard.press("Escape");
   });
   await step("switching sportsbook changes the column and is remembered", async () => {
     await picker.click();

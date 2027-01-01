@@ -1,4 +1,4 @@
-/* Layout: one quiet working screen. Flat list on black with hairlines (no cards), detail pane split off by a single rule.
+/* Layout: one quiet working screen. Flat list on black with hairlines (no cards), a play's details open in the middle.
    Brand: the "flow" wordmark with the endless-loop mark (flow state); the form tape on every row is the product signature.
    Colour roles: ice cyan = form, action, selection; mint / rose = bet value up / down; lemon = Watch. Everything else neutral. */
 :root {
@@ -612,20 +612,6 @@ body::before {
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
 }
-.main.open {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-}
-.main:not(.open) .listcol {
-  padding-right: 0;
-}
-.main:not(.open) .detail {
-  display: none;
-}
-.d-close {
-  position: absolute;
-  top: 18px;
-  right: 0;
-}
 .d-in {
   position: relative;
 }
@@ -649,7 +635,6 @@ body::before {
 .listcol {
   min-width: 0;
   padding-block: 18px 48px;
-  padding-right: 28px;
   container-type: inline-size;
 }
 .filters {
@@ -973,48 +958,10 @@ details.supp li b {
 }
 
 /* Detail */
-.detail {
-  position: sticky;
-  top: calc(env(safe-area-inset-top, 0px) + 60px);
-  max-height: calc(100vh - 60px);
-  overflow: auto;
-  border-left: 1px solid var(--line);
-  min-width: 0;
-  background: var(--bg);
-}
 .d-in {
   padding: 22px 0 40px 32px;
   display: grid;
   gap: 30px;
-}
-.d-back {
-  display: none;
-}
-.d-head {
-  display: grid;
-  gap: 10px;
-  padding-right: 44px;
-}
-.d-id {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-}
-.d-name {
-  margin: 0;
-  font-size: 28px;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  text-wrap: balance;
-}
-.d-name small {
-  display: block;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--muted);
-  letter-spacing: 0;
-  margin-top: 3px;
 }
 /* Video game overall beside a player's name: label + number in one hairline plate. */
 .rtag {
@@ -1481,28 +1428,6 @@ tbody tr:last-child td {
 .cor.no {
   color: var(--muted);
 }
-.actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-items: center;
-  padding-top: 18px;
-  border-top: 1px solid var(--line);
-}
-.actions .tb {
-  border-color: var(--line-2);
-  color: var(--fg);
-}
-.actions .tb[aria-pressed="true"] {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.actions .fine {
-  flex-basis: 100%;
-  font-size: 12px;
-  color: var(--muted);
-}
-
 footer {
   color: var(--muted);
   font-size: 12px;
@@ -1581,39 +1506,8 @@ footer {
     grid-template-columns: minmax(0, 760px);
     justify-content: center;
   }
-  .main.open {
-    grid-template-columns: minmax(0, 760px);
-  }
-  .main:not(.open) .detail {
-    display: block;
-  }
-  .listcol {
-    padding-right: 0;
-  }
-  .detail {
-    position: fixed;
-    inset: 0;
-    max-height: none;
-    border: 0;
-    z-index: 15;
-    padding-top: env(safe-area-inset-top, 0px);
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-    transition: transform 0.25s var(--ease);
-  }
-  .detail.closed {
-    transform: translateY(102%);
-    visibility: hidden;
-  }
   .d-in {
     padding: 16px max(20px, env(safe-area-inset-right, 0px)) 40px max(20px, env(safe-area-inset-left, 0px));
-  }
-  .d-back {
-    display: inline-flex;
-    justify-self: start;
-    margin-left: -12px;
-  }
-  .d-close {
-    display: none;
   }
   .help .wrap {
     grid-template-columns: 1fr;
@@ -1644,9 +1538,6 @@ footer {
   }
   .top .wrap {
     gap: 8px;
-  }
-  .d-name {
-    font-size: 24px;
   }
   .big {
     font-size: 36px;

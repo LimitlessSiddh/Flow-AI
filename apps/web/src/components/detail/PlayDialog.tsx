@@ -1,15 +1,13 @@
 import { playAtBook, type BoardBook, type BoardGame, type OddsFormat, type PlaySummary } from "@flow/core";
-import { ChartLine, ChevronLeft, ChevronRight, ListPlus, RotateCcw, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { ChartLine, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { usePlay } from "../../hooks/queries";
 import { marketShort } from "../../lib/format";
-import { DetailBody, DetailNotes, playHead, usePlayActions } from "../detail/PlayDetailPanel";
-import { RatingTag } from "../detail/RatingTag";
+import { DetailBody, DetailNotes, playHead, usePlayActions } from "./PlayDetail";
+import { RatingTag } from "./RatingTag";
 import { TeamLogo, TeamPair } from "../TeamLogo";
 
-type Stage = "review" | "list" | "cut";
-
-/** The Board's play details in the middle of the Starred page, with Keep and Scratch in reach. */
+/** A play's details in the middle of the page, on the Board and on Starred. Each page brings its own buttons. */
 export function PlayDialog({
   play,
   ids,
@@ -21,12 +19,12 @@ export function PlayDialog({
   book,
   onOpen,
   onClose,
-  onMove,
+  actions,
   onToastHost,
   toast,
 }: {
   play: PlaySummary;
-  /** the plays in the same group, in on-screen order, for the arrows */
+  /** the plays listed with it, in on-screen order, for the arrows */
   ids: string[];
   game: BoardGame | undefined;
   past: boolean;
@@ -36,7 +34,8 @@ export function PlayDialog({
   book?: BoardBook;
   onOpen: (id: string) => void;
   onClose: () => void;
-  onMove: (p: PlaySummary, stage: Stage) => void;
+  /** the page's own buttons; `moveOn` shows the next play once this one leaves the list, or closes after the last */
+  actions: (moveOn: () => void) => ReactNode;
   /** a modal blocks the page behind it, so toasts (and their Undo) render in here while it is open */
   onToastHost: (el: HTMLElement | null) => void;
   toast: (msg: string) => void;
@@ -49,8 +48,9 @@ export function PlayDialog({
   const detail = data && playAtBook(data, book, g?.startTime);
   const { logBet, logging } = usePlayActions(play, fmt, toast);
   const { team, name, sub } = playHead(play, g, tz);
-  const stage = play.star!.stage;
+  /** -1 when a filter hides the open play: then there is nothing to step through */
   const at = ids.indexOf(play.id);
+  const steps = at >= 0 && ids.length > 1;
 
   // layout effect: its cleanup runs while the dialog is still on the page, so focus can go back
   useLayoutEffect(() => {
@@ -74,10 +74,8 @@ export function PlayDialog({
   }, [play.id]);
 
   const step = (by: 1 | -1) => onOpen(ids[(at + by + ids.length) % ids.length]!);
-  /** Move this play, then show the next one in the group so a whole list can be reviewed in one go. */
-  const moveOn = (to: Stage) => {
-    const next = ids[at + 1] ?? ids[at - 1];
-    onMove(play, to);
+  const moveOn = () => {
+    const next = at < 0 ? undefined : (ids[at + 1] ?? ids[at - 1]);
     if (next) onOpen(next);
     else onClose();
   };
@@ -95,8 +93,7 @@ export function PlayDialog({
       onClick={(e) => pressedOut.current && e.target === e.currentTarget && onClose()}
       onKeyDown={(e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-        if (ids.length < 2 || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement)
-          return;
+        if (!steps || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
         e.preventDefault();
         step(e.key === "ArrowLeft" ? -1 : 1);
       }}
@@ -112,7 +109,7 @@ export function PlayDialog({
             <p>{sub}</p>
           </div>
           <div className="pd-nav">
-            {ids.length > 1 && (
+            {steps && (
               <>
                 <button className="tb icon" aria-label="Previous play" onClick={() => step(-1)}>
                   <ChevronLeft className="ico" />
@@ -174,23 +171,7 @@ export function PlayDialog({
         </div>
 
         <footer className="pd-foot">
-          {stage === "review" ? (
-            <button className="btn keep" onClick={() => moveOn("list")}>
-              <ListPlus className="ico" />
-              Keep
-            </button>
-          ) : (
-            <button className="btn" onClick={() => moveOn("review")}>
-              <RotateCcw className="ico" />
-              Back to review
-            </button>
-          )}
-          {stage !== "cut" && (
-            <button className="btn cut" onClick={() => moveOn("cut")}>
-              <X className="ico" />
-              Scratch
-            </button>
-          )}
+          {actions(moveOn)}
           <span className="sp" />
           {play.pick?.outcome ? (
             <span className="muted">Graded in My Record</span>

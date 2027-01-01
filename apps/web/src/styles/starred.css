@@ -120,7 +120,7 @@
 .starred .muted {
   color: var(--muted);
 }
-.starred .sp {
+:is(.starred, .pd) .sp {
   flex: 1;
 }
 .starred .pos {
@@ -145,7 +145,7 @@
   border-color: var(--line-2);
   color: var(--fg);
 }
-.starred .btn {
+:is(.starred, .pd) .btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -163,27 +163,27 @@
     color 150ms var(--ease),
     border-color 150ms var(--ease);
 }
-.starred .btn .ico {
+:is(.starred, .pd) .btn .ico {
   width: 14px;
   height: 14px;
 }
-.starred .btn:hover:not(:disabled) {
+:is(.starred, .pd) .btn:hover:not(:disabled) {
   color: var(--fg);
   background: var(--hover);
 }
-.starred .btn:disabled {
+:is(.starred, .pd) .btn:disabled {
   opacity: 0.55;
   cursor: default;
 }
-.starred .btn.keep {
+:is(.starred, .pd) .btn.keep {
   color: var(--accent);
   border-color: var(--accent);
 }
-.starred .btn.keep:hover {
+:is(.starred, .pd) .btn.keep:hover {
   background: var(--accent);
   color: var(--accent-ink);
 }
-.starred .btn.cut:hover {
+:is(.starred, .pd) .btn.cut:hover {
   color: var(--neg);
   border-color: var(--neg);
 }
