@@ -1,4 +1,11 @@
-import { playAtBook, type BoardBook, type BoardGame, type OddsFormat, type PlayDetail } from "@flow/core";
+import {
+  playAtBook,
+  type BoardBook,
+  type BoardGame,
+  type OddsFormat,
+  type PlayDetail,
+  type PlaySummary,
+} from "@flow/core";
 import {
   ChartLine,
   Check,
@@ -83,7 +90,7 @@ export function noBookPrice(p: PlayDetail, title: string, fmt: OddsFormat) {
 }
 
 /** Who the play is about, as the detail header names it, plus the line under the name. */
-export function playHead(p: PlayDetail, g: BoardGame | undefined, tz: string) {
+export function playHead(p: PlaySummary, g: BoardGame | undefined, tz: string) {
   const team = g && p.team ? (p.team === g.home.code ? g.home : g.away) : undefined;
   const name =
     p.kind === "total"
@@ -104,7 +111,7 @@ export function playHead(p: PlayDetail, g: BoardGame | undefined, tz: string) {
 }
 
 /** Star, "I bet this" and their confirmations, shared by the desktop panel and the phone screen. */
-export function usePlayActions(p: PlayDetail, fmt: OddsFormat, toast: (msg: string) => void) {
+export function usePlayActions(p: PlaySummary, fmt: OddsFormat, toast: (msg: string) => void) {
   const st = usePlayState();
   const pickM = useTogglePick();
   const toggleStar = () =>

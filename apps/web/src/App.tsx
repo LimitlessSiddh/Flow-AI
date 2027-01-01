@@ -90,6 +90,7 @@ function DesktopApp() {
   const [helpOpen, setHelpOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [toast, setToastMsg] = useState<ToastMsg | null>(null);
+  const [toastHost, setToastHost] = useState<HTMLElement | null>(null);
   const tTimer = useRef<number>(undefined);
   const showToast = useCallback((text: string, undo?: () => void) => {
     setToastMsg({ text, undo });
@@ -304,6 +305,9 @@ function DesktopApp() {
             fmt={fmt}
             tz={tz}
             goal={Number(meta.settings.listGoal) || 10}
+            preferredBook={meta.preferredBook}
+            book={book}
+            onToastHost={setToastHost}
             toast={showToast}
             onBoard={() => setView("board")}
             onRecord={() => setView("record")}
@@ -414,7 +418,7 @@ function DesktopApp() {
         Stats from NHL.com and ESPN. Prices from {meta?.preferredBook ?? "Betway"} when you enter them,
         otherwise from the backup books listed on each play.
       </footer>
-      <Toast t={toast} onDone={() => setToastMsg(null)} />
+      <Toast t={toast} host={toastHost} onDone={() => setToastMsg(null)} />
       {addOpen && meta && date && (
         <AddPlayDialog
           meta={meta}
